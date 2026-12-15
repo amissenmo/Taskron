@@ -1,0 +1,123 @@
+@if (d(); as d) {
+<div class="page-head"><div><h1>{{ titles[d.role] }}</h1><div class="sub">سلام {{ auth.user()?.name }}، {{ auth.user()?.role_label }}</div></div>
+  <div class="d-flex gap-2 flex-wrap">
+    @if (auth.can('tasks_create')) {<a class="btn btn-primary btn-sm" routerLink="/tasks/new"><i class="bi bi-plus-lg ms-1"></i>{{ auth.is('customer') ? 'ثبت درخواست / تسک' : 'تعریف تسک' }}</a>}
+    @if (auth.is('customer')) {<a class="btn btn-outline-primary btn-sm" routerLink="/tickets/new"><i class="bi bi-headset ms-1"></i>تیکت جدید</a>}
+    @if (auth.can('reports')) {<a class="btn btn-outline-primary btn-sm" routerLink="/reports"><i class="bi bi-bar-chart ms-1"></i>گزارش‌ها</a>}
+  </div></div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md col-6"><a class="card kpi text-reset" routerLink="/tasks"><div><div class="l">کل تسک‌ها</div><div class="v">{{ d.summary.total | fa }}</div></div><div class="i" style="background:#e8f0fb;color:#1e4e8c"><i class="bi bi-list-task"></i></div></a></div>
+  <div class="col-md col-6"><a class="card kpi text-reset" routerLink="/tasks" [queryParams]="{state:'open'}"><div><div class="l">باز</div><div class="v">{{ d.summary.open | fa }}</div></div><div class="i" style="background:#fff4e0;color:#9a5b00"><i class="bi bi-hourglass-split"></i></div></a></div>
+  <div class="col-md col-6"><a class="card kpi text-reset" routerLink="/tasks" [queryParams]="{state:'overdue'}"><div><div class="l">معوق</div><div class="v text-danger">{{ d.summary.overdue | fa }}</div></div><div class="i" style="background:#fde8e8;color:#b91c1c"><i class="bi bi-exclamation-octagon"></i></div></a></div>
+  <div class="col-md col-6"><a class="card kpi text-reset" routerLink="/tasks" [queryParams]="{status:'new'}"><div><div class="l">در انتظار ارجاع</div><div class="v">{{ d.summary.new | fa }}</div></div><div class="i" style="background:#f1e9fd;color:#6b3fb5"><i class="bi bi-signpost-split"></i></div></a></div>
+  <div class="col-md col-6"><a class="card kpi text-reset" routerLink="/tasks" [queryParams]="{status:'done'}"><div><div class="l">انجام به‌موقع</div><div class="v text-success">{{ d.summary.on_time_pct === null ? '—' : (d.summary.on_time_pct | fa) + '٪' }}</div></div><div class="i" style="background:#e4f6ec;color:#17723f"><i class="bi bi-check2-circle"></i></div></a></div>
+</div>
+
+@if (d.my_points && !auth.is('customer')) {
+<div class="card my-score-strip mb-4"><div class="card-body d-flex flex-wrap align-items-center gap-3">
+  <div class="i" style="background:#fff4e0;color:#9a5b00"><i class="bi bi-award"></i></div>
+  <div><div class="l">امتیاز من</div><div class="fs-4 fw-bold">{{ d.my_points.total | fa }} <small class="text-muted fs-6">از حد {{ d.my_points.threshold | fa }}</small></div></div>
+  <div class="flex-grow-1" style="min-width:180px"><div class="seat-bar" [class.full]="d.my_points.total >= d.my_points.threshold"><div [style.width.%]="pct(d.my_points.total, d.my_points.threshold)"></div></div></div>
+  @if (d.my_points.total >= d.my_points.threshold) {<span class="badge bg-success">واجد دریافت پاداش</span>}
+  @if (d.my_rewards?.length) {<span class="small text-muted">آخرین پاداش: {{ d.my_rewards[0].title }}</span>}
+  <a class="btn btn-sm btn-outline-primary" routerLink="/points"><i class="bi bi-list-check ms-1"></i>جزئیات امتیاز و پاداش</a>
+</div></div>
+}
+
+<div class="row g-4">
+@switch (d.role) {
+  @case ('super_admin') {
+    <div class="col-lg-4"><div class="card h-100"><div class="card-header">وضعیت پلتفرم</div><ul class="list-group list-group-flush small">
+      <li class="list-group-item d-flex justify-content-between"><span>سازمان‌های فعال</span><b>{{ d.platform.orgs | fa }}</b></li>
+      <li class="list-group-item d-flex justify-content-between"><span>کاربران فعال</span><b>{{ d.platform.users | fa }}</b></li>
+      <li class="list-group-item d-flex justify-content-between"><span>رویدادهای امروز</span><b>{{ d.platform.logs_today | fa }}</b></li>
+      <li class="list-group-item d-flex justify-content-between"><span>ورود ناموفق ۲۴ ساعت</span><b [class.text-danger]="d.platform.failed_logins > 5">{{ d.platform.failed_logins | fa }}</b></li>
+      <li class="list-group-item d-flex justify-content-between"><span>تیکت باز</span><b>{{ d.platform.open_tickets | fa }}</b></li>
+      <li class="list-group-item d-flex justify-content-between"><span>دانش ایجنت</span><b>{{ d.platform.knowledge | fa }}</b></li>
+      <li class="list-group-item d-flex justify-content-between"><span>حجم دیتابیس</span><b dir="ltr">{{ d.platform.db_size }}</b></li></ul>
+      <div class="card-footer bg-white d-flex gap-2"><a class="btn btn-sm btn-light" routerLink="/admin/api"><i class="bi bi-plug"></i> API</a><a class="btn btn-sm btn-light" routerLink="/admin/audit"><i class="bi bi-shield-check"></i> لاگ</a><a class="btn btn-sm btn-light" routerLink="/admin/agent"><i class="bi bi-cpu"></i> ایجنت</a></div></div></div>
+    <div class="col-lg-8"><div class="card h-100"><div class="card-header">سازمان‌ها و ظرفیت</div><table class="table mb-0"><thead><tr><th>سازمان</th><th>کاربران</th><th style="width:35%">ظرفیت</th><th>تسک باز</th></tr></thead><tbody>
+      @for (o of d.orgs; track o.id) {<tr><td>{{ o.name }}</td><td>{{ o.used | fa }} از {{ o.seat_limit | fa }}</td><td><div class="seat-bar" [class.full]="o.used >= o.seat_limit"><div [style.width.%]="pct(o.used, o.seat_limit)"></div></div></td><td>{{ o.open_tasks | fa }}</td></tr>}
+    </tbody></table></div></div>
+    <div class="col-lg-7"><div class="card"><div class="card-header d-flex justify-content-between"><span>آخرین رویدادها</span><a class="small" routerLink="/admin/audit">لاگ ممیزی</a></div>
+      <ul class="list-group list-group-flush small">@for (l of d.recent_logs; track $index) {<li class="list-group-item d-flex justify-content-between"><span><b>{{ l.username }}</b> · {{ l.action }} <span class="text-muted">{{ l.detail }}</span></span><span class="text-muted text-nowrap">{{ l.created_at | fa }}</span></li>}</ul></div></div>
+    <div class="col-lg-5"><app-agent targetType="free" /></div>
+  }
+  @case ('org_manager') {
+    <div class="col-md-4"><a class="card card-body text-reset" routerLink="/payments" [queryParams]="{status:'confirmed'}"><div class="text-muted small">واریزی تأییدشده این ماه</div><div class="fs-4 fw-bold">{{ d.finance.month_confirmed | money }}</div>
+      <span class="small">{{ d.finance.pending_count | fa }} واریزی در انتظار تأیید ({{ d.finance.pending | money }})</span></a></div>
+    <div class="col-md-4"><a class="card card-body text-reset" routerLink="/satisfaction"><div class="text-muted small">رضایت مشتریان (۹۰ روز)</div><div class="fs-4 fw-bold">{{ d.satisfaction.avg | fa }} <small class="text-muted fs-6">از ۵ · {{ d.satisfaction.n | fa }} نظر</small></div><span class="small">جزئیات رضایت‌مندی</span></a></div>
+    <div class="col-md-4"><a class="card card-body text-reset" routerLink="/admin/users"><div class="text-muted small">ظرفیت کاربران سازمان</div><div class="fs-4 fw-bold">{{ d.seats.used | fa }} از {{ d.seats.seat_limit | fa }}</div>
+      <div class="seat-bar mt-2" [class.full]="d.seats.used >= d.seats.seat_limit"><div [style.width.%]="pct(d.seats.used, d.seats.seat_limit)"></div></div></a></div>
+    <div class="col-lg-7"><div class="card"><div class="card-header d-flex justify-content-between"><span>پروژه‌های فعال</span><a class="small" routerLink="/reports" [queryParams]="{type:'projects'}">گزارش کامل</a></div>
+      <table class="table table-hover mb-0"><thead><tr><th>پروژه</th><th>مدیر پروژه</th><th>پیشرفت</th><th>معوق</th><th>دریافتی</th></tr></thead><tbody>
+      @for (p of d.projects; track p.id) {<tr><td><a [routerLink]="['/projects', p.id]">{{ p.name }}</a></td><td class="small">{{ p.manager || '—' }}</td>
+        <td style="width:25%"><div class="seat-bar"><div [style.width.%]="p.progress"></div></div><small>{{ p.progress | fa }}٪</small></td><td [class.due-over]="p.overdue">{{ p.overdue | fa }}</td><td class="small">{{ p.paid | money }}</td></tr>}
+      </tbody></table></div></div>
+    <div class="col-lg-5"><div class="card"><div class="card-header d-flex justify-content-between"><span>اطلاع‌رسانی‌های باز به مدیریت</span><a class="small" routerLink="/followups">همه</a></div>
+      <div class="list-group list-group-flush">@for (f of d.followups; track f.id) {<a class="list-group-item list-group-item-action" routerLink="/followups"><span class="badge sev-{{ f.severity }} ms-1">{{ f.severity }}</span>{{ f.title }}<div class="small text-muted">{{ f.created_by }} · {{ f.created_at | fa }}</div></a>}
+      @empty {<div class="p-3 small text-muted">موردی نیست.</div>}</div></div></div>
+  }
+  @case ('project_manager') {
+    <div class="col-12"><div class="card"><div class="card-header">پروژه‌های من</div><table class="table table-hover mb-0"><thead><tr><th>پروژه</th><th>مشتری</th><th>پیشرفت</th><th>معوق</th><th></th></tr></thead><tbody>
+      @for (p of d.projects; track p.id) {<tr><td><span class="mono text-muted ms-2">{{ p.key }}</span>{{ p.name }}</td><td class="small">{{ p.customer || '—' }}</td>
+        <td style="width:25%"><div class="seat-bar"><div [style.width.%]="p.progress"></div></div><small>{{ p.done | fa }}/{{ p.total | fa }}</small></td><td [class.due-over]="p.overdue">{{ p.overdue | fa }}</td>
+        <td><a class="btn btn-sm btn-light" [routerLink]="['/projects', p.id, 'board']"><i class="bi bi-kanban"></i> برد</a></td></tr>}
+    </tbody></table></div></div>
+    <div class="col-lg-6"><div class="card"><div class="card-header">بدون مسئول (نیاز به ارجاع)</div><app-task-table [tasks]="d.unassigned" [cols]="['holder']" empty="همه تسک‌ها مسئول دارند." /></div></div>
+    <div class="col-lg-6"><div class="card"><div class="card-header">در انتظار بازبینی</div><app-task-table [tasks]="d.review" [cols]="['assignee']" /></div></div>
+  }
+  @case ('supervisor') {
+    <div class="col-12"><div class="row g-3">
+      <div class="col-md-3 col-6"><a class="card card-body text-reset" routerLink="/letters" [queryParams]="{status:'submitted'}"><div class="text-muted small">نامه‌های منتظر بررسی</div><div class="fs-4 fw-bold">{{ d.counts.letters | fa }}</div></a></div>
+      <div class="col-md-3 col-6"><a class="card card-body text-reset" routerLink="/reviews" [queryParams]="{status:'pending'}"><div class="text-muted small">سورس‌های منتظر بررسی</div><div class="fs-4 fw-bold">{{ d.counts.reviews | fa }}</div></a></div>
+      <div class="col-md-3 col-6"><a class="card card-body text-reset" routerLink="/tickets" [queryParams]="{box:'open'}"><div class="text-muted small">تیکت بی‌پاسخ بیش از ۲۴ ساعت</div><div class="fs-4 fw-bold" [class.text-danger]="d.counts.late_tickets">{{ d.counts.late_tickets | fa }}</div></a></div>
+      <div class="col-md-3 col-6"><a class="card card-body text-reset" routerLink="/followups" [queryParams]="{status:'open'}"><div class="text-muted small">پیگیری‌های باز من</div><div class="fs-4 fw-bold">{{ d.counts.my_followups | fa }}</div></a></div>
+    </div></div>
+    <div class="col-12"><div class="card border-primary"><div class="card-header"><i class="bi bi-signpost-split ms-1"></i> درخواست‌های جدید ارجاع‌شده به من</div><app-task-table [tasks]="d.new_requests" [cols]="['project']" empty="درخواست جدیدی نیست." /></div></div>
+    <div class="col-lg-7"><div class="card"><div class="card-header">نظارت بر برنامه‌نویسان و پشتیبان‌ها</div><table class="table table-hover mb-0"><thead><tr><th>نام</th><th>نقش</th><th>باز</th><th>معوق</th><th>انجام ۳۰ روز</th></tr></thead><tbody>
+      @for (p of d.team; track p.id) {<tr><td><a routerLink="/tasks" [queryParams]="{assignee: p.id, state: 'open'}">{{ p.name }}</a></td><td class="small">{{ p.role === 'developer' ? 'برنامه‌نویس' : 'پشتیبان' }}</td><td>{{ p.open | fa }}</td><td [class.due-over]="p.overdue">{{ p.overdue | fa }}</td><td>{{ p.done_30 | fa }}</td></tr>}
+    </tbody></table></div></div>
+    <div class="col-lg-5"><div class="card"><div class="card-header text-danger">معوق</div><app-task-table [tasks]="d.overdue" [cols]="['assignee']" empty="تسک معوقی نیست." /></div></div>
+  }
+  @case ('support') {
+    <div class="col-12"><div class="row g-3">
+      <div class="col-md-3 col-6"><a class="card card-body text-reset" routerLink="/tickets" [queryParams]="{box:'open'}"><div class="text-muted small">تیکت‌های باز</div><div class="fs-4 fw-bold">{{ d.tickets.open | fa }}</div></a></div>
+      <div class="col-md-3 col-6"><a class="card card-body text-reset" routerLink="/tickets" [queryParams]="{box:'unassigned'}"><div class="text-muted small">بدون کارشناس</div><div class="fs-4 fw-bold text-danger">{{ d.tickets.unassigned | fa }}</div></a></div>
+      <div class="col-md-3 col-6"><a class="card card-body text-reset" routerLink="/tickets" [queryParams]="{box:'mine'}"><div class="text-muted small">تیکت‌های من</div><div class="fs-4 fw-bold">{{ d.tickets.mine | fa }}</div></a></div>
+      <div class="col-md-3 col-6"><a class="card card-body text-reset" routerLink="/satisfaction"><div class="text-muted small">رضایت مشتری از من</div><div class="fs-4 fw-bold">{{ d.my_score.avg | fa }} <small class="fs-6 text-muted">({{ d.my_score.n | fa }})</small></div></a></div>
+    </div></div>
+    <div class="col-12"><div class="card"><div class="card-header">صف تیکت‌ها</div><table class="table table-hover mb-0"><thead><tr><th>شماره</th><th>موضوع</th><th>مشتری</th><th>وضعیت</th><th>اولویت</th><th>زمان</th></tr></thead><tbody>
+      @for (k of d.queue; track k.id) {<tr><td><a class="mono" [routerLink]="['/tickets', k.id]">{{ k.number }}</a></td><td><a class="text-dark" [routerLink]="['/tickets', k.id]">{{ k.subject }}</a></td><td class="small">{{ k.customer }}</td>
+        <td><app-badge [value]="'t-' + k.status" [label]="k.status_label" /></td><td class="small pr-{{ k.priority }}">{{ k.priority_label }}</td><td class="small">{{ k.created_at | fa }}</td></tr>}
+      @empty {<tr><td colspan="6" class="text-center text-muted py-4">صف خالی است.</td></tr>}</tbody></table></div></div>
+  }
+  @case ('customer') {
+    <div class="col-md-4"><div class="card card-body"><div class="text-muted small">پرداخت‌های تأییدشده</div><div class="fs-5 fw-bold">{{ d.payments.confirmed | money }}</div><div class="small text-muted">در انتظار تأیید: {{ d.payments.pending | money }}</div>
+      <a class="btn btn-sm btn-outline-primary mt-2" routerLink="/payments">ثبت واریزی</a></div></div>
+    <div class="col-md-8"><div class="card h-100"><div class="card-header">پروژه‌های من</div><div class="list-group list-group-flush">
+      @for (p of d.projects; track p.id) {<div class="list-group-item"><div class="d-flex justify-content-between"><b>{{ p.name }}</b><small>{{ p.status_label }}</small></div><div class="seat-bar my-1"><div [style.width.%]="p.progress"></div></div><small class="text-muted">پیشرفت {{ p.progress | fa }}٪ · مدیر پروژه: {{ p.manager || '—' }}</small></div>}
+      @empty {<div class="p-3 small text-muted">پروژه‌ای ثبت نشده است.</div>}</div></div></div>
+    <div class="col-lg-6"><div class="card"><div class="card-header d-flex justify-content-between"><span>درخواست‌ها و تسک‌های من</span><a class="small" routerLink="/tasks/new">ثبت درخواست</a></div><app-task-table [tasks]="d.my_requests" [cols]="['holder']" empty="هنوز درخواستی ثبت نکرده‌اید." /></div></div>
+    <div class="col-lg-6"><div class="card"><div class="card-header d-flex justify-content-between"><span>تیکت‌های من</span><a class="small" routerLink="/tickets/new">تیکت جدید</a></div><table class="table table-hover mb-0"><tbody>
+      @for (k of d.my_tickets; track k.id) {<tr><td><a class="mono" [routerLink]="['/tickets', k.id]">{{ k.number }}</a></td><td><a class="text-dark" [routerLink]="['/tickets', k.id]">{{ k.subject }}</a></td><td><app-badge [value]="'t-' + k.status" [label]="k.status_label" /></td></tr>}
+      @empty {<tr><td class="text-center text-muted py-4">تیکتی ندارید.</td></tr>}</tbody></table></div></div>
+  }
+  @case ('developer') {
+    <div class="col-lg-6"><div class="card"><div class="card-header d-flex justify-content-between"><span>زیرتسک‌های باز من</span><a class="small" routerLink="/tasks" [queryParams]="{mine:'inbox'}">همه</a></div><app-task-table [tasks]="d.subtasks" [cols]="['project']" empty="زیرتسک بازی ندارید." /></div></div>
+    <div class="col-lg-6"><div class="card"><div class="card-header d-flex justify-content-between"><span>سورس‌های ارسالی من</span><a class="small" routerLink="/reviews">ارسال سورس</a></div>
+      <ul class="list-group list-group-flush small">@for (r of d.reviews; track r.id) {<li class="list-group-item d-flex justify-content-between"><span>{{ r.title }}<br><span class="text-muted">{{ r.review_note }}</span></span><app-badge [value]="'r-' + r.status" [label]="r.status" /></li>}
+      @empty {<li class="list-group-item text-muted">موردی نیست.</li>}</ul></div></div>
+  }
+}
+  <div class="col-lg-7"><div class="card"><div class="card-header d-flex justify-content-between"><span><i class="bi bi-inbox ms-1"></i>کارتابل من (در دست من یا مسئول آن)</span><a class="small" routerLink="/tasks" [queryParams]="{mine:'inbox'}">همه</a></div>
+    <app-task-table [tasks]="d.inbox" [cols]="['project']" empty="کارتابل شما خالی است." /></div></div>
+  <div class="col-lg-5"><div class="card"><div class="card-header">وضعیت تسک‌ها</div><div class="card-body">
+    @for (r of d.status_rows; track r.status) {<a class="d-flex align-items-center gap-2 mb-2 text-reset status-row" routerLink="/tasks" [queryParams]="{status:r.status}"><span style="width:150px"><app-badge [value]="r.status" [label]="r.label" /></span>
+      <div class="flex-grow-1 seat-bar"><div [style.width.%]="100 * r.n / max(d.status_rows)"></div></div><span style="width:34px">{{ r.n | fa }}</span></a>}
+    @empty {<span class="text-muted small">داده‌ای نیست.</span>}
+  </div></div></div>
+  @if (d.role === 'developer' || d.role === 'support') {<div class="col-12"><app-agent targetType="free" /></div>}
+</div>
+} @else {<app-loading />}

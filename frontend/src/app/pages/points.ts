@@ -1,0 +1,68 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { ApiService } from '../core/api.service';
+import { AuthService } from '../core/auth.service';
+import { ToastService } from '../core/toast.service';
+import { FaPipe } from '../shared/pipes';
+import { Loading, Pager } from '../shared/ui';
+
+// Performance points come only from the 1-5 star rating the task creator sets.
+// They are awarded automatically to the completer when the task is marked done.
+@Component({
+  selector: 'app-points', imports: [FormsModule, RouterLink, FaPipe, Pager, Loading],
+  template: `
+<div class="page-head"><div><h1>گزارش امتیازها و عملکرد</h1>
+  <div class="sub">امتیازها فقط از ستارههایی که ایجادکننده هنگام تعریف تسک میدهد بهدست میآیند و پس از انجام تسک به مسئول آن افزوده میشوند.</div></div></div>
+@if (data(); as d) {
+<div class="row g-3 mb-4">
+  <div class="col-md-4"><div class="card kpi"><div><div class="l">امتیاز من</div><div class="v">{{ d.my_total | fa }}</div>
+    <small class="text-muted">هر تسک انجامشده تا ۵ امتیاز</small></div>
+    <div class="i" style="background:#fff4e0;color:#9a5b00"><i class="bi bi-star-fill"></i></div></div></div>
+  <div class="col-md-4"><div class="card kpi"><div><div class="w-100"><div class="l mb-2">روند عملکرد</div>
+    <div class="seat-bar"><div [style.width.%]="pct(d.my_total, d.threshold)"></div></div>
+    <small class="text-muted">{{ d.my_total | fa }} از {{ d.threshold | fa }} امتیاز شاخص</small></div></div></div></div>
+  <div class="col-md-4"><div class="card kpi"><div><div class="l">تعداد ارزیابیها</div><div class="v">{{ d.summary?.length ? (d.summary[0].entries | fa) : '۰' }}</div>
+    <small class="text-muted">تعداد تسکهای امتیازدار</small></div>
+    <div class="i" style="background:#e8f0fb;color:#1e4e8c"><i class="bi bi-list-check"></i></div></div></div>
+</div>
+
+@if (d.can_report) {
+<div class="card mb-4"><div class="card-header"><i class="bi bi-people ms-1"></i>عملکرد کارکنان</div>
+  <div class="table-responsive"><table class="table table-hover mb-0"><thead><tr>
+    <th>رتبه</th><th>کارشناس</th><th>نقش</th><th>واحد</th><th>امتیاز</th><th>تسکهای امتیازدار</th><th>نوع عملکرد</th>
+  </tr></thead><tbody>
+    @for (r of d.summary; track r.id; let i = $index) {<tr [class.rank-1]="i === 0 && r.points > 0">
+      <td>{{ i + 1 | fa }}</td><td><b>{{ r.name }}</b></td><td class="small">{{ r.role_label }}</td><td class="small">{{ r.unit || '—' }}</td>
+      <td><b class="pts">{{ r.points | fa }}</b></td><td>{{ r.entries | fa }}</td>
+      <td><span class="badge" [class.bg-success-subtle]="r.points >= d.threshold" [class.bg-primary-subtle]="r.points > 0 && r.points < d.threshold" [class.bg-secondary-subtle]="r.points === 0">{{ performance(r.points, d.threshold) }}</span></td></tr>}
+    @empty {<tr><td colspan="7" class="text-center text-muted py-4">کارکنانی برای نمایش وجود ندارند.</td></tr>}
+  </tbody></table></div>
+</div>
+}
+
+<div class="card"><div class="card-header">{{ d.can_report ? 'آخرین امتیازهای تسکها' : 'امتیازهای تسکهای من' }}</div>
+  <div class="table-responsive"><table class="table table-hover mb-0"><thead><tr><th>تسک</th><th>کارشناس</th><th>امتیاز</th><th>توضیح</th><th>تاریخ</th></tr></thead><tbody>
+    @for (p of d.results; track p.id) {<tr>
+      <td class="small">@if (p.task_key) {<a class="mono" [routerLink]="['/tasks', p.task_key]">{{ p.task_key }}</a>@if (p.task_title) {<div class="text-muted">{{ p.task_title }}</div>}} @else {<span class="text-muted">—</span>}</td>
+      <td class="small">{{ p.user }}</td><td><span class="pts">+{{ p.points | fa }}</span></td><td class="small">{{ p.note || '—' }}</td><td class="small text-nowrap">{{ p.created_at | fa }}</td></tr>}
+    @empty {<tr><td colspan="5" class="text-center text-muted py-4">هنوز امتیازی ثبت نشده است.</td></tr>}
+  </tbody></table></div>
+  <app-pager [page]="d.page" [pages]="d.pages" [count]="d.count" (go)="load($event)" />
+</div>
+} @else {<app-loading />}`,
+})
+export class Points implements OnInit {
+  private api = inject(ApiService); private toast = inject(ToastService);
+  data = signal<any>(null);
+
+  ngOnInit() { this.load(1); }
+  load(p: number) { this.api.get('points', { page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
+  pct(a: number, b: number) { return b ? Math.min(100, Math.round(100 * a / b)) : 0; }
+  performance(points: number, threshold: number) {
+    if (!points) return 'نیاز به پیگیری';
+    if (points >= threshold) return 'عالی';
+    if (points >= Math.ceil(threshold / 2)) return 'خوب';
+    return 'در حال پیشرفت';
+  }
+}

@@ -1,0 +1,67 @@
+@if (user(); as u) {
+<aside class="sidebar" [class.open]="sidebarOpen" [class.collapsed]="sidebarCollapsed()">
+  <div class="brand">
+    <img src="logo.png" alt="Taskron" class="brand-logo brand-logo-light" style="max-height: 36px; width: auto; object-fit: contain;">
+    <img src="logo-dark.png" alt="Taskron" class="brand-logo brand-logo-dark" style="max-height: 36px; width: auto; object-fit: contain;">
+    <small>{{ u.role_label }}@if (u.org) { · {{ u.org }}}</small>
+  </div>
+  @for (s of sections(); track s.title) {
+    <div class="sect">{{ s.title }}</div>
+    @for (i of s.items; track i.label) {
+      <a class="nav-i" [routerLink]="i.link" [queryParams]="i.query" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+        <i class="bi bi-{{ i.icon }}"></i><span class="flex-grow-1">{{ i.label }}</span>
+        @if (i.count && counters()[i.count]) {<span class="badge rounded-pill bg-danger">{{ counters()[i.count] | fa }}</span>}
+      </a>
+    }
+  }
+</aside>
+@if (sidebarOpen) {<div class="sidebar-backdrop" (click)="sidebarOpen = false"></div>}
+<div class="main" [class.collapsed]="sidebarCollapsed()">
+  <header class="topbar">
+    <button class="btn btn-light icon-btn sidebar-toggle" (click)="toggleSidebar()" [title]="sidebarCollapsed() ? 'باز کردن منو' : 'بستن منو'"><i class="bi bi-list"></i></button>
+    <button class="btn btn-light icon-btn theme-toggle" (click)="toggleTheme()" [title]="dark() ? 'حالت روشن' : 'حالت تاریک'"><i class="bi" [class.bi-sun]="dark()" [class.bi-moon-stars]="!dark()"></i></button>
+    @if (url() !== '/dashboard') {
+      <div class="navbtns">
+        @if (canBack()) {<button type="button" class="icon-btn" (click)="back()" title="بازگشت به صفحه قبل"><i class="bi bi-arrow-right"></i></button>}
+        <button type="button" class="icon-btn" (click)="closePage()" title="بستن و بازگشت به داشبورد"><i class="bi bi-x-lg"></i></button>
+      </div>
+    }
+    <form class="search" (ngSubmit)="submitSearch()" autocomplete="off">
+      <i class="bi bi-search"></i>
+      <input #searchBox class="form-control" name="q" [ngModel]="q" (ngModelChange)="onType($event)" (focus)="showHits = true" placeholder="جستجوی سریع تسک‌ها (کلید، عنوان، موضوع)…">
+      <span class="kbd">Ctrl K</span>
+      @if (showHits && q.trim().length > 1) {
+        <div class="search-pop">
+          @for (h of hits(); track h.id) {<a href="javascript:void(0)" (click)="open(h.key)"><span class="mono text-muted ms-2">{{ h.key }}</span>{{ h.title }} <small class="text-muted">· {{ h.status_label }}</small></a>}
+          @empty {<div class="p-3 small text-muted">نتیجه‌ای یافت نشد.</div>}
+          <a href="javascript:void(0)" class="small text-center text-primary" (click)="submitSearch()">جستجوی پیشرفته برای «{{ q }}»</a>
+        </div>
+      }
+    </form>
+    <div class="me-auto d-flex align-items-center gap-3">
+      <a routerLink="/profile" class="text-secondary fs-6" title="تغییر رمز عبور"><i class="bi bi-key"></i></a>
+      <a routerLink="/notifications" class="position-relative text-secondary fs-5"><i class="bi bi-bell"></i>
+        @if (counters().notifications) {<span class="position-absolute top-0 start-0 translate-middle badge rounded-pill bg-danger" style="font-size:10px">{{ counters().notifications | fa }}</span>}</a>
+      <div class="user-menu position-relative">
+        <a href="javascript:void(0)" class="d-flex align-items-center gap-2 text-dark" (click)="menuOpen = !menuOpen">
+          <span class="avatar">{{ initial() }}</span>
+          <span class="d-none d-md-inline lh-sm"><b style="font-size:13px">{{ u.name }}</b><br><small class="text-muted">{{ u.role_label }}@if (u.unit) { · {{ u.unit }}}</small></span>
+        </a>
+        @if (menuOpen) {<div class="dropdown-menu show" style="left:0;right:auto;top:44px">
+          <a class="dropdown-item" routerLink="/profile"><i class="bi bi-person ms-2"></i>پروفایل و تغییر رمز</a>
+          <hr class="dropdown-divider">
+          <button class="dropdown-item text-danger" (click)="auth.logout()"><i class="bi bi-box-arrow-left ms-2"></i>خروج</button>
+        </div>}
+      </div>
+    </div>
+  </header>
+  <nav class="crumbs" aria-label="مسیر صفحه">
+    <button type="button" class="back-top" (click)="floatingBack()" title="برگشت به صفحه قبلی"><i class="bi bi-arrow-right ms-1"></i>برگشت</button>
+    @for (c of crumbs(); track c.link; let last = $last) {
+      @if (!last) {<a [routerLink]="c.link">{{ c.label }}</a><span class="sep">/</span>}
+      @else {<span class="now">{{ c.label }}</span>}
+    }
+  </nav>
+  <main class="content"><router-outlet /></main>
+</div>
+}

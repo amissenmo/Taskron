@@ -1,0 +1,211 @@
+@if (d(); as d) {
+@let t = d.task;
+@let a = d.actions;
+<div class="page-head">
+  <div>
+    <div class="small text-muted">
+      @if (t.project_id) {<a [routerLink]="['/projects', t.project_id, 'board']">{{ t.project_name }}</a> / }
+      @if (t.parent) {<a [routerLink]="['/tasks', t.parent.key]">{{ t.parent.key }}</a> / }
+      <span class="key-chip">{{ t.key }}<button type="button" (click)="copyKey(t.key)" title="کپی شناسه"><i class="bi bi-copy"></i></button></span>
+      <span class="text-muted"> · شناسه یکتا: <b class="mono">#{{ t.id | fa }}</b></span>
+    </div>
+    <h1>{{ t.title }}</h1>
+    <div class="sub d-flex gap-2 align-items-center flex-wrap mt-1">
+      <app-badge [value]="t.status" [label]="t.status_label" /><span class="pr-{{ t.priority }}">اولویت {{ t.priority_label }}</span>
+      <span>· {{ t.type_label }}</span>@if (t.category) {<span class="chip">{{ t.category }}</span>}
+      @if (t.rating) {<span class="chip">امتیاز تسک: <app-stars [value]="t.rating" /></span>}
+      @if (t.source === 'customer') {<span class="chip">درخواست مشتری</span>} @if (t.ticket_id) {<a class="chip" [routerLink]="['/tickets', t.ticket_id]">از تیکت</a>}
+    </div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    @if (a.refer) {<button class="btn btn-sm btn-primary" (click)="openRefer()"><i class="bi bi-signpost-split ms-1"></i>ارجاع</button>}
+    @if (a.subtask) {<a class="btn btn-sm btn-outline-primary" routerLink="/tasks/new" [queryParams]="{parent: t.key}"><i class="bi bi-diagram-2 ms-1"></i>زیرتسک</a>}
+    @if (a.edit) {<a class="btn btn-sm btn-light" [routerLink]="['/tasks', t.key, 'edit']"><i class="bi bi-pencil"></i> ویرایش</a>}
+    @if (auth.can('code_reviews') && t.assignee_id === auth.user()?.id) {<a class="btn btn-sm btn-light" routerLink="/reviews" [queryParams]="{task: t.key}"><i class="bi bi-code-square"></i> ارسال سورس</a>}
+    @if (auth.can('followups')) {<a class="btn btn-sm btn-light" routerLink="/followups" [queryParams]="{task: t.key, title: t.title}"><i class="bi bi-flag"></i> اطلاع به مدیریت</a>}
+    @if (a.delete) {
+      @if (auth.is('super_admin')) {
+        <button class="btn btn-sm btn-outline-danger" (click)="remove()" title="تخلیه کامل تسک و فایل‌های پیوست">
+          <i class="bi bi-trash3"></i> تخلیه
+        </button>
+      } @else {
+        <button class="btn btn-sm btn-outline-danger" (click)="remove()" title="حذف تسک"><i class="bi bi-trash"></i></button>
+      }
+    }
+  </div>
+</div>
+
+@if (referToMe) {
+<div class="alert alert-primary d-flex align-items-start gap-2 py-2">
+  <i class="bi bi-signpost-split fs-5"></i>
+  <div class="small">
+    <b>{{ referToMe.from_user }}</b> این تسک را در {{ referToMe.created_at | fa }} به شما ارجاع داد
+    @if (referToMe.to_unit) {<span> · واحد: <b>{{ referToMe.to_unit }}</b></span>}
+    @if (referToMe.note) {<div class="text-muted">«{{ referToMe.note }}»</div>}
+    <span class="text-muted">شناسه: <span class="mono">{{ t.key }}</span></span>
+  </div>
+</div>
+}
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card mb-4"><div class="card-body">
+      <div class="desc">{{ t.description || 'شرحی ثبت نشده است.' }}</div>
+    </div></div>
+
+    <div class="card mb-4"><div class="card-header d-flex justify-content-between align-items-center">
+      <span><i class="bi bi-paperclip ms-1"></i>فایل‌های پیوست</span>
+      @if (a.edit || a.resolve) {<button class="btn btn-sm btn-outline-primary" (click)="pickAttach()"><i class="bi bi-upload ms-1"></i>بارگذاری فایل</button>}
+    </div><div class="card-body">
+      @for (f of (d.attachments || []); track f.id) {
+        <div class="d-flex align-items-center gap-2 border rounded px-2 py-1 mb-2 small">
+          <i class="bi bi-file-earmark-text"></i>
+          <button type="button"
+                  class="btn btn-link p-0 text-decoration-none text-truncate text-start"
+                  style="max-width:320px"
+                  [disabled]="openingAttachId() === f.id"
+                  (click)="openAttach(f)">
+            {{ f.filename }}
+          </button>
+          <span class="text-muted">@if (f.kind === 'resolution') {پیوست راه‌حل} @else {پیوست تسک} · {{ f.size_bytes | fa }} بایت</span>
+          @if (f.uploader) {<span class="text-muted">· {{ f.uploader }}</span>}
+          <button class="btn btn-sm btn-light text-danger ms-auto" title="حذف فایل" (click)="removeAttach(f)"><i class="bi bi-trash"></i></button>
+        </div>
+      } @empty {
+        <p class="text-muted small mb-0">هنوز فایلی به این تسک پیوست نشده است. می‌توانید تصویر خطا، فایل لاگ یا مستندات را بارگذاری کنید.</p>
+      }
+      <input type="file" #attachInput class="d-none" (change)="uploadAttach($event)">
+      @if (attachBusy) {<div class="small text-muted mt-2"><span class="spinner-border spinner-border-sm ms-1"></span>در حال بارگذاری…</div>}
+    </div></div>
+
+    <div class="card mb-4"><div class="card-header d-flex justify-content-between"><span>زیرتسک‌ها ({{ t.subtask_done | fa }} از {{ t.subtask_count | fa }})</span>
+      @if (a.subtask) {<a class="small" routerLink="/tasks/new" [queryParams]="{parent: t.key}">+ افزودن زیرتسک</a>}</div>
+      @if (subDescriptions().length) {
+        <div class="card-body pt-2">
+          @for (sd of subDescriptions(); track sd.key) {
+            <div class="small mb-2 clickable-block" [routerLink]="['/tasks', sd.key]" [attr.title]="'باز کردن ' + sd.key">
+              <b>{{ sd.title }}</b>
+              @if (sd.description) {<div class="text-muted">{{ sd.description }}</div>}
+            </div>
+          }
+        </div>
+      }
+      <app-task-table [tasks]="d.subtasks" [cols]="['assignee']" empty="زیرتسکی تعریف نشده است. کار بزرگ را به زیرتسک‌های کوچک تقسیم کنید." /></div>
+
+    <app-agent targetType="task" [targetKey]="t.key" />
+
+    <div class="card mt-4"><div class="card-header">راه‌حل و زمان صرف‌شده</div><div class="card-body">
+      <p class="small text-muted">راه‌حل نهایی را بنویسید؛ با بستن تسک وارد پایگاه دانش می‌شود و ایجنت آن را به همکاران بعدی با تسک مشابه پیشنهاد می‌دهد.</p>
+      <textarea class="form-control mb-2" rows="3" [(ngModel)]="resolution" [disabled]="!a.resolve" placeholder="این مشکل چگونه حل شد؟"></textarea>
+      <div class="d-flex gap-2 align-items-center">
+        <input type="number" min="0" step="0.5" class="form-control form-control-sm" style="width:140px" [(ngModel)]="spent" [disabled]="!a.resolve" placeholder="ساعت کار">
+        <span class="small text-muted">ساعت</span>
+        @if (a.resolve) {
+          <button class="btn btn-sm btn-outline-primary me-auto" (click)="saveResolution()">ذخیره راه‌حل</button>
+        }
+      </div>
+    </div></div>
+
+    <div class="card mt-4"><div class="card-header">گفتگو</div><div class="card-body">
+      @for (c of d.comments; track c.id) {
+        <div class="comment" [class.internal]="c.internal"><div class="d-flex justify-content-between small"><b>{{ c.author }} <span class="text-muted fw-normal">· {{ c.author_role }}</span>@if (c.internal) {<span class="badge bg-warning text-dark me-1">داخلی</span>}</b><span class="text-muted">{{ c.created_at | fa }}</span></div>
+        <div class="mt-1 desc">{{ c.body }}</div></div>
+      } @empty {<p class="text-muted small">هنوز نظری ثبت نشده است.</p>}
+      <textarea class="form-control mt-2" rows="3" [(ngModel)]="comment" placeholder="نظر خود را بنویسید؛ برای اشاره به همکار از @نام‌کاربری استفاده کنید"></textarea>
+      <div class="d-flex justify-content-between align-items-center mt-2">
+        @if (a.internal) {<div class="form-check"><input class="form-check-input" type="checkbox" id="int" [(ngModel)]="internal"><label class="form-check-label small" for="int">یادداشت داخلی (مشتری نمی‌بیند)</label></div>} @else {<span></span>}
+        <button class="btn btn-sm btn-primary" (click)="send()">ارسال</button>
+      </div>
+    </div></div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card mb-4"><div class="card-header">وضعیت</div><div class="card-body">
+      @if (a.statuses.length > 1) {<div class="d-flex flex-wrap gap-2">
+        @for (s of a.statuses; track s.value) {@if (s.value !== t.status) {
+          <button class="btn btn-sm" [class.btn-success]="s.value === 'done'" [class.btn-outline-danger]="s.value === 'rejected'" [class.btn-outline-primary]="s.value !== 'done' && s.value !== 'rejected'" [disabled]="busy" (click)="setStatus(s.value)">{{ s.label }}</button>}}
+      </div>} @else {<p class="small text-muted mb-0">تغییر وضعیت این تسک با مسئول یا مدیر آن است.</p>}
+      @if (auth.is('customer') && t.status === 'done' && t.creator_id === auth.user()?.id) {<div class="mt-3 small">رضایت شما از انجام این تسک:
+        <div class="mt-1">@for (i of [1,2,3,4,5]; track i) {<button class="btn btn-sm btn-light ms-1" (click)="rate(i)">{{ i | fa }} <i class="bi bi-star-fill text-warning"></i></button>}</div></div>}
+    </div></div>
+    <div class="card mb-4"><div class="card-body small"><dl class="row mb-0 kv">
+      <dt class="col-5">در دست</dt><dd class="col-7">{{ t.holder || '—' }}</dd>
+      <dt class="col-5">مسئول انجام</dt><dd class="col-7">{{ t.assignee || '—' }}</dd>
+      <dt class="col-5">واحد</dt><dd class="col-7">{{ t.unit || '—' }}</dd>
+      <dt class="col-5">ثبت‌کننده</dt><dd class="col-7">{{ t.creator }}</dd>
+      <dt class="col-5">ددلاین</dt><dd class="col-7"><app-due [t]="t" /></dd>
+      <dt class="col-5">تخمین / صرف‌شده</dt><dd class="col-7">{{ (t.estimate_hours ?? '—') | fa }} / {{ t.spent_hours | fa }} ساعت</dd>
+      <dt class="col-5">ایجاد</dt><dd class="col-7">{{ t.created_at | fa }}</dd>
+      <dt class="col-5">آخرین تغییر</dt><dd class="col-7">{{ t.updated_at | fa }}</dd>
+      @if (t.completed_at) {<dt class="col-5">اتمام</dt><dd class="col-7">{{ t.completed_at | fa }}</dd>}
+    </dl></div></div>
+    <div class="card mb-4"><div class="card-header">مسیر ارجاع</div><div class="card-body">
+      <div class="timeline">@for (r of d.referrals; track r.id) {<div class="it">
+        <div class="refer-line"><b>{{ r.from_user || 'سیستم' }}</b> <i class="bi bi-arrow-left refer-arrow"></i> <b>{{ r.to_user || r.to_unit }}</b>
+          @if (r.to_user && r.to_unit) {<span class="chip">{{ r.to_unit }}</span>}</div>
+        <div class="text-muted">{{ r.to_role }} · {{ r.created_at | fa }}</div>@if (r.note) {<div>«{{ r.note }}»</div>}</div>}
+        @empty {<div class="small text-muted">ارجاعی ثبت نشده است.</div>}</div>
+    </div></div>
+    @if (!auth.is('customer')) {<div class="card"><div class="card-header">تاریخچه تغییرات</div><div class="card-body"><div class="timeline">
+      @for (h of d.history; track $index) {<div class="it"><b>{{ h.user }}</b> · {{ h.field }}@if (h.old) {: <span class="text-muted">{{ h.old }}</span> ←} @if (h.new) {<b>{{ h.new }}</b>}<div class="text-muted">{{ h.created_at | fa }}</div></div>}
+    </div></div></div>}
+  </div>
+</div>
+
+@if (referOpen()) {
+<app-modal title="ارجاع تسک {{ t.key }}" (close)="referOpen.set(false)" width="580px">
+  @if (auth.is('customer')) {<p class="small text-muted">درخواست شما به ناظر سازمان ارجاع می‌شود تا به واحد و فرد مناسب سپرده شود.</p>}
+
+  <label class="form-label">ارجاع به فرد <span class="text-muted small">(نام را بنویسید یا از فهرست انتخاب کنید)</span></label>
+  <div class="pick-wrap">
+    <div class="input-group input-group-sm">
+      <input class="form-control" [(ngModel)]="pickQ" (focus)="showPick = true" (input)="onPickType()"
+             [placeholder]="ref.to_unit ? 'کارکنان واحد انتخاب‌شده — یا نام شخص دیگر را بنویسید' : 'مثلاً: رضا کاظمی'">
+      @if (selPerson) {<button class="btn btn-outline-secondary" type="button" (click)="clearPerson()" title="پاک کردن"><i class="bi bi-x-lg"></i></button>}
+      <button class="btn btn-sm btn-outline-secondary" type="button" (click)="showPick = !showPick" title="نمایش فهرست"><i class="bi bi-chevron-down"></i></button>
+    </div>
+    @if (showPick) {
+      <div class="pick-list">
+        @if (ref.to_unit && !pickQ.trim()) {<div class="pick-head">کارکنان {{ unitLabel(ref.to_unit) || 'این واحد' }} · {{ unitStaff().length | fa }} نفر</div>}
+        @for (p of filteredPeople(); track p.id) {
+          <button type="button" [class.sel]="selPerson?.id === p.id" (click)="choosePerson(p)"><b>{{ p.name }}</b>
+            <span class="u"> · {{ p.role_label }}@if (p.unit) { · {{ p.unit }}} · {{ p.load | fa }} تسک باز</span></button>
+        } @empty {<div class="p-2 small text-muted">فردی با این نام پیدا نشد.</div>}
+      </div>
+    }
+  </div>
+  @if (selPerson) {
+    <div class="unit-hint mt-2"><i class="bi bi-building ms-1"></i>واحد این فرد: <b>{{ selPerson.unit || 'بدون واحد' }}</b>
+      <span class="text-muted"> · {{ selPerson.role_label }} · {{ selPerson.load | fa }} تسک باز · در فیلد واحد هم انتخاب شد</span></div>
+  }
+
+  @if (targets().units.length) {
+    <label class="form-label mt-3">یا ارجاع به واحد <span class="text-muted small">(کارکنان همان واحد در فهرست بالا می‌آیند)</span></label>
+    <select class="form-select form-select-sm" [(ngModel)]="ref.to_unit" (change)="onUnitChange()">
+      <option [ngValue]="0">— بدون واحد مشخص —</option>
+      @for (u of targets().units; track u.id) {<option [ngValue]="u.id">{{ u.name }}</option>}
+    </select>
+    @if (+ref.to_unit) {
+      <div class="unit-hint mt-2"><i class="bi bi-people ms-1"></i>{{ unitStaff().length | fa }} نفر در این واحد هستند؛ برای ارجاع به یکی از آن‌ها از فهرست بالا انتخاب کنید.
+        <button type="button" class="btn btn-sm btn-link p-0 ms-1" (click)="ref.to_unit = 0; onUnitChange()">حذف واحد</button></div>
+    }
+  }
+
+  <label class="form-label mt-3">توضیح ارجاع</label><textarea class="form-control mb-3" rows="3" [(ngModel)]="ref.note" placeholder="چه کاری از گیرنده انتظار دارید؟"></textarea>
+  <div class="d-flex gap-2 align-items-center">
+    <button class="btn btn-primary" (click)="doRefer()" [disabled]="!ref.to_user && !ref.to_unit && !pickQ.trim()">ارجاع</button>
+    <span class="small text-muted">
+      @if (selPerson) {به <b>{{ selPerson.name }}</b> ارجاع می‌شود}
+      @else if (ref.to_unit) {به واحد انتخاب‌شده ارجاع می‌شود}
+      @else if (pickQ.trim()) {در حال جستجوی «{{ pickQ }}»}
+    </span>
+  </div>
+</app-modal>}
+
+@if (closeOpen) {
+<app-modal title="بستن تسک و ثبت راه‌حل" (close)="closeOpen = false" width="560px">
+  <p class="small">پیش از بستن، بنویسید این تسک چگونه حل شد. این توضیح در پایگاه دانش ذخیره می‌شود و ایجنت آن را به همکاران بعدی پیشنهاد می‌دهد. (اختیاری)</p>
+  <textarea class="form-control mb-3" rows="4" [(ngModel)]="resolution" placeholder="راه‌حل…"></textarea>
+  <div class="d-flex gap-2"><button class="btn btn-success" (click)="resolution = resolution || ' '; setStatus(closeStatus)">بستن تسک</button><button class="btn btn-light" (click)="closeOpen = false">انصراف</button></div>
+</app-modal>}
+} @else {<app-loading />}

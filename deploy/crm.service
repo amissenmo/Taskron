@@ -1,0 +1,16 @@
+# Run without Docker (systemd). Copy the binary to /opt/crm/crm-server, the Angular build to /opt/crm/web, and .env to /opt/crm/.env
+[Unit]
+Description=CRM API (Go) + Angular
+After=network-online.target postgresql.service
+
+[Service]
+User=crm
+WorkingDirectory=/opt/crm
+ExecStart=/opt/crm/crm-server -env /opt/crm/.env
+Restart=always
+RestartSec=3
+Environment=WEB_DIR=/opt/crm/web
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

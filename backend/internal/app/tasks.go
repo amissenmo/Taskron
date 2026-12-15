@@ -1,0 +1,997 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"database/sql"
+	"github.com/go-chi/chi/v5"
+)
+
+// taskScope limits tasks to what each role may see.
+func taskScope(wh *Where, u *User, alias string) {
+	a := alias + "."
+	switch u.Role {
+	case SA:
+	case OM, PM, SV:
+		wh.Add(a+"org_id=?", u.OrgID)
+	case SUP:
+		wh.Add(a+"org_id=? AND ("+a+"source IN ('ticket','customer') OR "+a+"assignee_id=? OR "+a+"creator_id=? OR "+a+"current_holder_id=? OR "+a+"parent_id IN (SELECT id FROM tasks WHERE assignee_id=?))", u.OrgID, u.ID, u.ID, u.ID, u.ID)
+	case DEV:
+		wh.Add("("+a+"assignee_id=? OR "+a+"creator_id=? OR "+a+"current_holder_id=? OR "+a+"parent_id IN (SELECT id FROM tasks WHERE assignee_id=?))", u.ID, u.ID, u.ID, u.ID)
+	case CUS:
+		wh.Add("("+a+"creator_id=? OR "+a+"parent_id IN (SELECT id FROM tasks WHERE creator_id=?))", u.ID, u.ID)
+	default:
+		wh.Add("FALSE")
+	}
+}
+
+const taskCols = `t.id, t.key, t.title, t.type, t.category, t.status, t.priority, t.source, t.parent_id, t.org_id,
+	t.project_id, p.key AS project_key, p.name AS project_name,
+	t.assignee_id, a.full_name AS assignee, t.creator_id, c.full_name AS creator, c.role AS creator_role,
+	t.current_holder_id, h.full_name AS holder, t.current_unit_id, un.name AS unit,
+	t.due_date, t.estimate_hours AS estimate_hours, t.spent_hours AS spent_hours,
+	t.rating, t.rated_by, t.created_at, t.updated_at, t.completed_at, t.ticket_id,
+	(t.due_date < CURRENT_DATE AND t.status NOT IN ('done','rejected')) AS is_overdue,
+	GREATEST(DATEDIFF(CURRENT_DATE, t.due_date), 0) AS overdue_days,
+	(SELECT count(*) FROM tasks s WHERE s.parent_id=t.id) AS subtask_count,
+	(SELECT count(*) FROM tasks s WHERE s.parent_id=t.id AND s.status='done') AS subtask_done,
+	(SELECT count(*) FROM task_attachments a WHERE a.task_id=t.id) AS attach_count`
+
+const taskJoins = `FROM tasks t LEFT JOIN projects p ON p.id=t.project_id LEFT JOIN users a ON a.id=t.assignee_id
+	LEFT JOIN users c ON c.id=t.creator_id LEFT JOIN users h ON h.id=t.current_holder_id LEFT JOIN units un ON un.id=t.current_unit_id`
+
+func labelTask(m map[string]any) {
+	m["status_label"] = TaskStatusLabels[fmt.Sprint(m["status"])]
+	m["priority_label"] = PriorityLabels[fmt.Sprint(m["priority"])]
+	m["type_label"] = TaskTypeLabels[fmt.Sprint(m["type"])]
+}
+
+func (s *Server) taskFilters(r *http.Request, u *User) (*Where, H) {
+	wh := &Where{}
+	taskScope(wh, u, "t")
+	applied := H{}
+	if v := NormalizeFA(q(r, "q")); v != "" {
+		for _, word := range strings.Fields(v) {
+			wh.Add("t.search_text LIKE ?", "%"+word+"%")
+		}
+		applied["جستجو"] = q(r, "q")
+	}
+	multi := []struct{ key, col, label string }{{"status", "t.status", "وضعیت"}, {"priority", "t.priority", "اولویت"},
+		{"type", "t.type", "نوع"}, {"source", "t.source", "منبع"}}
+	for _, f := range multi {
+		if v := qList(r, f.key); len(v) > 0 {
+			wh.Add(f.col+" IN (?)", v)
+			applied[f.label] = strings.Join(v, "، ")
+		}
+	}
+	ids := []struct{ key, col, label string }{{"project", "t.project_id", "پروژه"}, {"assignee", "t.assignee_id", "مسئول"},
+		{"creator", "t.creator_id", "ایجادکننده"}, {"unit", "t.current_unit_id", "واحد"}, {"holder", "t.current_holder_id", "در دست"}, {"org", "t.org_id", "سازمان"}}
+	for _, f := range ids {
+		if v := q(r, f.key); v != "" {
+			wh.Add(f.col+"=?", v)
+			applied[f.label] = v
+		}
+	}
+	if v := q(r, "category"); v != "" {
+		wh.Add("t.category=?", v)
+		applied["موضوع"] = v
+	}
+	switch q(r, "level") {
+	case "top":
+		wh.Add("t.parent_id IS NULL")
+	case "sub":
+		wh.Add("t.parent_id IS NOT NULL")
+	}
+	switch q(r, "state") {
+	case "open":
+		wh.Add("t.status NOT IN ('done','rejected')")
+		applied["وضعیت زمانی"] = "باز"
+	case "overdue":
+		wh.Add("t.status NOT IN ('done','rejected') AND t.due_date < CURRENT_DATE")
+		applied["وضعیت زمانی"] = "معوق"
+	case "soon":
+		wh.Add("t.status NOT IN ('done','rejected') AND t.due_date BETWEEN CURRENT_DATE AND DATE_ADD(CURRENT_DATE, INTERVAL 3 DAY)")
+		applied["وضعیت زمانی"] = "ددلاین نزدیک"
+	case "unassigned":
+		wh.Add("t.assignee_id IS NULL AND t.status NOT IN ('done','rejected')")
+		applied["وضعیت زمانی"] = "بدون مسئول"
+	}
+	switch q(r, "mine") {
+	case "1", "assigned":
+		wh.Add("t.assignee_id=?", u.ID)
+		applied["فقط من"] = "مسئول"
+	case "created":
+		wh.Add("t.creator_id=?", u.ID)
+	case "inbox":
+		wh.Add("(t.current_holder_id=? OR t.assignee_id=?) AND t.status NOT IN ('done','rejected')", u.ID, u.ID)
+	}
+	for _, d := range []struct{ key, cond, label string }{{"due_from", "t.due_date >= ?", "ددلاین از"}, {"due_to", "t.due_date <= ?", "ددلاین تا"},
+		{"from", "t.created_at >= ?", "ایجاد از"}, {"to", "t.created_at < ? + INTERVAL 1 DAY", "ایجاد تا"}} {
+		if v := q(r, d.key); v != "" {
+			if t, err := ParseJalali(v); err == nil {
+				wh.Add(d.cond, t)
+				applied[d.label] = v
+			}
+		}
+	}
+	return wh, applied
+}
+
+func taskOrder(r *http.Request) string {
+	switch q(r, "sort") {
+	case "due":
+		return "(t.due_date IS NULL), t.due_date ASC, t.id DESC"
+	case "priority":
+		return "FIELD(t.priority,'critical','high','medium','low'), (t.due_date IS NULL), t.due_date"
+	case "updated":
+		return "t.updated_at DESC"
+	case "key":
+		return "t.id ASC"
+	}
+	return "t.created_at DESC, t.id DESC"
+}
+
+func (s *Server) taskList(w http.ResponseWriter, r *http.Request, u *User) error {
+	wh, applied := s.taskFilters(r, u)
+	base := taskJoins + " WHERE " + wh.SQL()
+	if wantsExcel(r) {
+		items, err := s.list(r.Context(), fmt.Sprintf("SELECT %s %s ORDER BY %s LIMIT %d", taskCols, base, taskOrder(r), s.Cfg.ExportMaxRows), wh.Args...)
+		if err != nil {
+			return err
+		}
+		rows := [][]any{}
+		for _, m := range items {
+			labelTask(m)
+			parent := ""
+			if m["parent_id"] != nil {
+				parent = "زیرتسک"
+			}
+			rows = append(rows, []any{m["key"], m["title"], m["type_label"], parent, m["category"], m["project_name"], m["creator"], m["assignee"], m["holder"],
+				m["status_label"], m["priority_label"], m["created_at"], m["due_date"], m["completed_at"], m["overdue_days"], m["estimate_hours"], m["spent_hours"]})
+		}
+		return s.excel(w, r, u, "گزارش تسک‌ها", []Col{{"کلید", 11}, {"عنوان", 38}, {"نوع", 11}, {"سطح", 8}, {"موضوع", 12}, {"پروژه", 18}, {"ایجادکننده", 16},
+			{"مسئول", 16}, {"در دست", 16}, {"وضعیت", 14}, {"اولویت", 8}, {"ایجاد", 16}, {"ددلاین", 11}, {"اتمام", 16}, {"روز تأخیر", 9}, {"تخمین", 8}, {"صرف‌شده", 8}},
+			rows, applied, nil, "Tasks")
+	}
+	res, err := s.page(r, taskCols, base, taskOrder(r), wh.Args, 25)
+	if err != nil {
+		return err
+	}
+	for _, m := range res["results"].([]map[string]any) {
+		labelTask(m)
+	}
+	res["applied"] = applied
+	writeJSON(w, 200, res)
+	return nil
+}
+
+type taskRow struct {
+	ID, OrgID                       int64
+	ProjectID, ParentID             *int64
+	Key, Title, Status, Source      string
+	CreatorID, AssigneeID, HolderID *int64
+}
+
+func (s *Server) findTask(ctx context.Context, u *User, key string) (*taskRow, error) {
+	wh := &Where{}
+	wh.Add("t.key=?", key)
+	taskScope(wh, u, "t")
+	t := &taskRow{}
+	err := dbQueryRow(ctx, s.DB, `SELECT t.id, t.org_id, t.project_id, t.parent_id, t.key, t.title, t.status, t.source, t.creator_id, t.assignee_id, t.current_holder_id
+		FROM tasks t WHERE `+wh.SQL(), wh.Args...).Scan(&t.ID, &t.OrgID, &t.ProjectID, &t.ParentID, &t.Key, &t.Title, &t.Status, &t.Source, &t.CreatorID, &t.AssigneeID, &t.HolderID)
+	if err == sql.ErrNoRows {
+		return nil, ErrNotFound
+	}
+	return t, err
+}
+
+func is(p *int64, id int64) bool { return p != nil && *p == id }
+
+// actions computes what this user may do on the task; the UI shows exactly these buttons.
+func taskActions(u *User, t *taskRow) H {
+	mgr := u.IsManager()
+	creatorNew := is(t.CreatorID, u.ID) && t.Status == "new"
+	devSubtaskWork := u.Role == DEV && t.ParentID != nil
+	canWork := is(t.AssigneeID, u.ID) || devSubtaskWork
+	statuses := []string{}
+	switch {
+	case mgr:
+		statuses = TaskStatuses
+	case canWork:
+		statuses = append([]string{t.Status}, WorkerMoves[t.Status]...)
+	case creatorNew:
+		statuses = []string{"new", "rejected"}
+	}
+	refer := false
+	switch u.Role {
+	case SA, OM, PM, SV:
+		refer = t.Status != "done"
+	case SUP:
+		refer = t.Status != "done"
+	case CUS:
+		refer = is(t.CreatorID, u.ID) && (t.Status == "new" || t.Status == "rejected")
+	}
+	return H{
+		"edit":     mgr || creatorNew,
+		"assign":   mgr,
+		"refer":    refer,
+		"delete":   mgr || creatorNew,
+		"subtask":  t.Status != "done" && t.Status != "rejected",
+		"internal": u.Role != CUS,
+		"resolve":  mgr || canWork,
+		"statuses": choices(TaskStatusLabels, statuses),
+	}
+}
+
+func (s *Server) taskGet(w http.ResponseWriter, r *http.Request, u *User) error {
+	t, err := s.findTask(r.Context(), u, chi.URLParam(r, "key"))
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	m, err := s.one(ctx, "SELECT "+taskCols+", t.description, t.resolution, t.sub_description "+taskJoins+" WHERE t.id=?/*$1*/", t.ID)
+	if err != nil {
+		return err
+	}
+	labelTask(m)
+	if t.ParentID != nil {
+		m["parent"], _ = s.one(ctx, `SELECT id, key, title, status FROM tasks WHERE id=?/*$1*/`, *t.ParentID)
+	}
+	subs, _ := s.list(ctx, "SELECT "+taskCols+", t.sub_description "+taskJoins+" WHERE t.parent_id=?/*$1*/ ORDER BY t.id", t.ID)
+	for _, x := range subs {
+		labelTask(x)
+	}
+	attachments, _ := s.list(ctx, `SELECT a.id, a.filename, a.content_type, a.size_bytes, a.kind, a.note, a.created_at,
+		us.full_name AS uploader
+		FROM task_attachments a LEFT JOIN users us ON us.id=a.uploader_id
+		WHERE a.task_id=?/*$1*/ ORDER BY a.created_at`, t.ID)
+	refs, _ := s.list(ctx, `SELECT r.id, r.note, r.created_at, r.from_user AS from_user_id, f.full_name AS from_user, f.role AS from_role,
+		r.to_user AS to_user_id, tu.full_name AS to_user, tu.role AS to_role,
+		COALESCE(un.name, tun.name) AS to_unit
+		FROM task_referrals r LEFT JOIN users f ON f.id=r.from_user LEFT JOIN users tu ON tu.id=r.to_user
+		LEFT JOIN units un ON un.id=r.to_unit LEFT JOIN units tun ON tun.id=tu.unit_id
+		WHERE r.task_id=?/*$1*/ ORDER BY r.created_at`, t.ID)
+	for _, x := range refs {
+		x["from_role"] = RoleLabels[fmt.Sprint(x["from_role"])]
+		x["to_role"] = RoleLabels[fmt.Sprint(x["to_role"])]
+	}
+	cq := `SELECT c.id, c.body, c.internal, c.created_at, u.full_name AS author, u.role AS author_role FROM task_comments c LEFT JOIN users u ON u.id=c.author_id WHERE c.task_id=?/*$1*/`
+	if u.Role == CUS {
+		cq += " AND NOT c.internal"
+	}
+	comments, _ := s.list(ctx, cq+" ORDER BY c.created_at", t.ID)
+	for _, x := range comments {
+		x["author_role"] = RoleLabels[fmt.Sprint(x["author_role"])]
+	}
+	hist, _ := s.list(ctx, `SELECT h.field, h.old_value AS old, h.new_value AS new, h.created_at, u.full_name AS user FROM task_history h LEFT JOIN users u ON u.id=h.user_id WHERE h.task_id=?/*$1*/ ORDER BY h.created_at DESC LIMIT 60`, t.ID)
+	points, _ := s.one(ctx, `SELECT COALESCE(sum(points),0) AS total, count(*) AS n FROM staff_points WHERE task_id=?/*$1*/`, t.ID)
+	pointRows, _ := s.list(ctx, `SELECT p.id, p.points, p.note, p.created_at, u.full_name AS by FROM staff_points p LEFT JOIN users u ON u.id=p.awarded_by
+		WHERE p.task_id=?/*$1*/ ORDER BY p.created_at DESC LIMIT 20`, t.ID)
+	m["description_html"] = nil
+	writeJSON(w, 200, H{"task": m, "subtasks": subs, "referrals": refs, "comments": comments, "history": hist,
+		"attachments": attachments,
+		"points":      points, "point_rows": pointRows, "can_score": canScore(u), "actions": taskActions(u, t)})
+	return nil
+}
+
+type taskIn struct {
+	Title         string   `json:"title"`
+	Description   string   `json:"description"`
+	Type          string   `json:"type"`
+	Category      string   `json:"category"`
+	Priority      string   `json:"priority"`
+	Status        string   `json:"status"`
+	ProjectID     int64    `json:"project_id"`
+	ParentKey     string   `json:"parent_key"`
+	AssigneeID    int64    `json:"assignee_id"`
+	ReferToID     int64    `json:"refer_to_id"` // customer / support: the supervisor to send it to
+	UnitID        int64    `json:"unit_id"`
+	DueDate       string   `json:"due_date"`
+	EstimateHours *float64 `json:"estimate_hours"`
+	SpentHours    *float64 `json:"spent_hours"`
+	Resolution    *string  `json:"resolution"`
+	TicketID      int64    `json:"ticket_id"`
+	Rating        *int     `json:"rating"`   // creator's 1-5 star rating of the task
+	Subtasks      []string `json:"subtasks"` // titles of subtasks created together with the task
+	// SubtaskDetails lets the client send a description with every subtask title.
+	SubtaskDetails []struct {
+		Title       string `json:"title"`
+		Description string `json:"description"`
+	} `json:"subtask_details"`
+	SubDescription string `json:"sub_description"` // description of this task when it is itself a subtask
+}
+
+func (s *Server) nextTaskKey(ctx context.Context, tx *sql.Tx, projectID *int64, id int64) (string, error) {
+	if projectID == nil {
+		return fmt.Sprintf("TSK-%d", id), nil
+	}
+	var key string
+	var n int
+	if _, err := dbExec(ctx, tx, `UPDATE projects SET task_counter=task_counter+1 WHERE id=?/*$1*/`, *projectID); err != nil {
+		return "", err
+	}
+	err := dbQueryRow(ctx, tx, `SELECT key, task_counter FROM projects WHERE id=?/*$1*/`, *projectID).Scan(&key, &n)
+	return fmt.Sprintf("%s-%d", key, n), err
+}
+
+func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, u *User) error {
+	var in taskIn
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	ctx := r.Context()
+	errs := map[string]string{}
+	in.Title = strings.TrimSpace(in.Title)
+	if in.Title == "" {
+		errs["title"] = "عنوان لازم است."
+	}
+	if _, ok := TaskTypeLabels[in.Type]; !ok {
+		in.Type = "task"
+	}
+	if _, ok := PriorityLabels[in.Priority]; !ok {
+		in.Priority = "medium"
+	}
+	rating := 0
+	if in.Rating != nil {
+		rating = *in.Rating
+		if rating < 0 || rating > 5 {
+			errs["rating"] = "امتیاز تسک باید بین ۰ تا ۵ ستاره باشد."
+		}
+	}
+	due := optDate(in.DueDate, "due_date", errs)
+	var parent *taskRow
+	orgID := u.OrgID
+	var projectID *int64
+	if in.ParentKey != "" { // subtask: any role that can see the parent
+		p, err := s.findTask(ctx, u, in.ParentKey)
+		if err != nil {
+			return Bad("تسک والد یافت نشد یا به آن دسترسی ندارید.")
+		}
+		if p.Status == "done" || p.Status == "rejected" {
+			return Bad("به تسک بسته‌شده نمی‌توان زیرتسک اضافه کرد.")
+		}
+		parent, orgID, projectID = p, p.OrgID, p.ProjectID
+	} else {
+		if !u.Is(SA, OM, PM, SV, SUP, CUS) {
+			return Err(403, "مهندس نرم‌افزار فقط زیرتسک تعریف می‌کند؛ تسک اصلی را مدیر پروژه، ناظر یا مشتری تعریف می‌کند.")
+		}
+		if in.ProjectID != 0 {
+			var po int64
+			var cust *int64
+			if err := dbQueryRow(ctx, s.DB, `SELECT org_id, customer_id FROM projects WHERE id=?/*$1*/`, in.ProjectID).Scan(&po, &cust); err != nil {
+				errs["project_id"] = "پروژه معتبر نیست."
+			} else if !u.Is(SA) && po != u.OrgID {
+				errs["project_id"] = "پروژه متعلق به سازمان شما نیست."
+			} else if u.Is(CUS) && !is(cust, u.ID) {
+				errs["project_id"] = "این پروژه متعلق به شما نیست."
+			} else {
+				orgID = po
+				pid := in.ProjectID
+				projectID = &pid
+			}
+		}
+	}
+	if orgID == 0 {
+		errs["project_id"] = "برای مدیر ارشد، انتخاب پروژه لازم است تا سازمان مشخص شود."
+	}
+	if len(errs) > 0 {
+		return FieldErr(errs)
+	}
+	status, source := "new", "internal"
+	var assignee, holder, unit any = nil, nil, nil
+	switch {
+	case u.Is(CUS):
+		source = "customer"
+	case in.TicketID != 0:
+		source = "ticket"
+	}
+	if parent != nil && parent.Source != "internal" && source == "internal" {
+		source = parent.Source
+	}
+	if u.IsManager() && in.AssigneeID != 0 {
+		if err := s.sameOrgUser(ctx, in.AssigneeID, orgID); err != nil {
+			return err
+		}
+		assignee, holder, status = in.AssigneeID, in.AssigneeID, "todo"
+	} else if parent != nil && !u.IsManager() && !u.Is(CUS) {
+		assignee, holder, status = u.ID, u.ID, "todo" // a worker's own subtask
+	}
+	if in.ReferToID != 0 && assignee == nil {
+		if err := s.checkReferTarget(ctx, u, orgID, in.ReferToID); err != nil {
+			return err
+		}
+		holder = in.ReferToID
+	}
+	if u.Is(CUS) && holder == nil && parent == nil { // a customer request always lands with a supervisor
+		var sv int64
+		if dbQueryRow(ctx, s.DB, `SELECT id FROM users WHERE org_id=?/*$1*/ AND role='supervisor' AND active ORDER BY id LIMIT 1`, orgID).Scan(&sv) == nil {
+			holder = sv
+		}
+	}
+	if in.UnitID != 0 {
+		unit = in.UnitID
+	}
+	var ticket any
+	if in.TicketID != 0 {
+		ticket = in.TicketID
+	}
+	var parentID any
+	if parent != nil {
+		parentID = parent.ID
+	}
+	var ratedBy any
+	if rating > 0 {
+		ratedBy = u.ID
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	key, err := s.nextTaskKey(ctx, tx, projectID, 0)
+	if err != nil {
+		return err
+	}
+	res, err := dbExec(ctx, tx, `INSERT INTO tasks(org_id, project_id, parent_id, key, title, description, type, category, status, priority, source, ticket_id,
+		creator_id, assignee_id, current_holder_id, current_unit_id, due_date, estimate_hours, rating, rated_by, search_text)
+		VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/,?/*$5*/,?/*$6*/,?/*$7*/,?/*$8*/,?/*$9*/,?/*$10*/,?/*$11*/,?/*$12*/,?/*$13*/,?/*$14*/,?/*$15*/,?/*$16*/,?/*$17*/,?/*$18*/,?/*$19*/,?/*$20*/,?/*$21*/)`,
+		orgID, projectID, parentID, key, in.Title, in.Description, in.Type, strings.TrimSpace(in.Category), status, in.Priority, source, ticket,
+		u.ID, assignee, holder, unit, due, in.EstimateHours, rating, ratedBy, NormalizeFA(key+" "+in.Title+" "+in.Category+" "+in.Description))
+	if err != nil {
+		return err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return err
+	}
+	if projectID == nil {
+		key = fmt.Sprintf("TSK-%d", id)
+		if _, err := dbExec(ctx, tx, `UPDATE tasks SET key=?/*$2*/, search_text=?/*$3*/ WHERE id=?/*$1*/`, id, key, NormalizeFA(key+" "+in.Title+" "+in.Category+" "+in.Description)); err != nil {
+			return err
+		}
+	}
+	dbExec(ctx, tx, `INSERT INTO task_history(task_id, user_id, field, new_value) VALUES (?/*$1*/,?/*$2*/,'ایجاد',?/*$3*/)`, id, u.ID, truncate(in.Title, 250))
+	// subtasks typed next to the task are created in the same transaction
+	createdSubs := 0
+	subDesc := map[string]string{}
+	for _, sd := range in.SubtaskDetails {
+		if t := strings.TrimSpace(sd.Title); t != "" {
+			subDesc[t] = strings.TrimSpace(sd.Description)
+		}
+	}
+	subTitles := append([]string{}, in.Subtasks...)
+	for _, sd := range in.SubtaskDetails {
+		if t := strings.TrimSpace(sd.Title); t != "" {
+			found := false
+			for _, e := range subTitles {
+				if e == t {
+					found = true
+					break
+				}
+			}
+			if !found {
+				subTitles = append(subTitles, t)
+			}
+		}
+	}
+	for _, st := range subTitles {
+		st = strings.TrimSpace(st)
+		if st == "" || createdSubs >= 30 {
+			continue
+		}
+		ckey, err := s.nextTaskKey(ctx, tx, projectID, 0)
+		if err != nil {
+			return err
+		}
+		cstatus, cholder := "new", any(nil)
+		if u.IsManager() { // a manager's subtasks land in their own inbox until assigned
+			cstatus, cholder = "todo", u.ID
+		}
+		sdesc := subDesc[st]
+		sres, err := dbExec(ctx, tx, `INSERT INTO tasks(org_id, project_id, parent_id, key, title, description, sub_description, type, category, status, priority, source, creator_id, current_holder_id, search_text)
+			VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/,?/*$5*/,?/*$6*/,?/*$7*/,'task',?/*$8*/,?/*$9*/,'medium',?/*$10*/,?/*$11*/,?/*$12*/,?/*$13*/)`,
+			orgID, projectID, id, ckey, truncate(st, 250), "", sdesc, strings.TrimSpace(in.Category), cstatus, source, u.ID, cholder,
+			NormalizeFA(ckey+" "+st+" "+sdesc+" "+in.Category))
+		if err != nil {
+			return err
+		}
+		cid, err := sres.LastInsertId()
+		if err != nil {
+			return err
+		}
+		if projectID == nil {
+			ckey = fmt.Sprintf("TSK-%d", cid)
+			if _, err := dbExec(ctx, tx, `UPDATE tasks SET key=?/*$2*/, search_text=?/*$3*/ WHERE id=?/*$1*/`, cid, ckey, NormalizeFA(ckey+" "+st+" "+sdesc+" "+in.Category)); err != nil {
+				return err
+			}
+		}
+		dbExec(ctx, tx, `INSERT INTO task_history(task_id, user_id, field, new_value) VALUES (?/*$1*/,?/*$2*/,'ایجاد زیرتسک',?/*$3*/)`, cid, u.ID, truncate(st, 250))
+		createdSubs++
+	}
+	if holder != nil && assignee == nil {
+		dbExec(ctx, tx, `INSERT INTO task_referrals(task_id, from_user, to_user, note) VALUES (?/*$1*/,?/*$2*/,?/*$3*/,'ارجاع اولیه هنگام ثبت')`, id, u.ID, holder)
+	}
+	if in.TicketID != 0 {
+		dbExec(ctx, tx, `UPDATE tickets SET task_id=?/*$2*/, updated_at=now() WHERE id=?/*$1*/ AND task_id IS NULL`, in.TicketID, id)
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	link := "/tasks/" + key
+	if h, ok := holder.(int64); ok && h != u.ID {
+		s.notify(ctx, h, fmt.Sprintf("تسک %s به شما ارجاع شد: %s", key, in.Title), link)
+	}
+	if parent != nil && parent.AssigneeID != nil && *parent.AssigneeID != u.ID {
+		s.notify(ctx, *parent.AssigneeID, fmt.Sprintf("زیرتسک جدید برای %s: %s", parent.Key, in.Title), link)
+	}
+	s.audit(r, u, "task", "ایجاد تسک", "task", key, in.Title)
+	writeJSON(w, 201, H{"id": id, "key": key})
+	return nil
+}
+
+func (s *Server) sameOrgUser(ctx context.Context, userID, orgID int64) error {
+	var o *int64
+	var role string
+	if err := dbQueryRow(ctx, s.DB, `SELECT org_id, role FROM users WHERE id=?/*$1*/ AND active`, userID).Scan(&o, &role); err != nil || !is(o, orgID) || role == CUS {
+		return FieldErr(map[string]string{"assignee_id": "این کاربر عضو فعال همین سازمان نیست."})
+	}
+	return nil
+}
+
+func (s *Server) taskUpdate(w http.ResponseWriter, r *http.Request, u *User) error {
+	t, err := s.findTask(r.Context(), u, chi.URLParam(r, "key"))
+	if err != nil {
+		return err
+	}
+	act := taskActions(u, t)
+	var in taskIn
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	ctx := r.Context()
+	before, _ := s.one(ctx, `SELECT t.title, t.description, t.type, t.category, t.priority, t.due_date, t.estimate_hours AS est, t.spent_hours AS spent, t.rating, a.full_name AS assignee, t.assignee_id, t.resolution
+		FROM tasks t LEFT JOIN users a ON a.id=t.assignee_id WHERE t.id=?/*$1*/`, t.ID)
+	sets := &Where{}
+	var cols []string
+	set := func(col string, v any) { cols = append(cols, col+"="+sets.Next(v)) }
+	errs := map[string]string{}
+	if act["edit"].(bool) {
+		if strings.TrimSpace(in.Title) != "" {
+			set("title", strings.TrimSpace(in.Title))
+		}
+		set("description", in.Description)
+		if _, ok := TaskTypeLabels[in.Type]; ok {
+			set("type", in.Type)
+		}
+		set("category", strings.TrimSpace(in.Category))
+		if _, ok := PriorityLabels[in.Priority]; ok {
+			set("priority", in.Priority)
+		}
+		set("due_date", optDate(in.DueDate, "due_date", errs))
+		set("estimate_hours", in.EstimateHours)
+		if in.Rating != nil {
+			if *in.Rating < 0 || *in.Rating > 5 {
+				errs["rating"] = "امتیاز تسک باید بین ۰ تا ۵ ستاره باشد."
+			} else {
+				set("rating", *in.Rating)
+				if *in.Rating > 0 {
+					set("rated_by", u.ID)
+				} else {
+					set("rated_by", nil)
+				}
+			}
+		}
+	}
+	if act["assign"].(bool) && in.AssigneeID != toInt64(before["assignee_id"]) {
+		if in.AssigneeID == 0 {
+			set("assignee_id", nil)
+		} else {
+			if err := s.sameOrgUser(ctx, in.AssigneeID, t.OrgID); err != nil {
+				return err
+			}
+			set("assignee_id", in.AssigneeID)
+			set("current_holder_id", in.AssigneeID)
+			if t.Status == "new" {
+				set("status", "todo")
+			}
+		}
+	}
+	if act["resolve"].(bool) {
+		if in.SpentHours != nil {
+			set("spent_hours", *in.SpentHours)
+		}
+		if in.Resolution != nil {
+			set("resolution", *in.Resolution)
+		}
+	}
+	if len(errs) > 0 {
+		return FieldErr(errs)
+	}
+	if len(cols) == 0 {
+		return ErrForbidden
+	}
+	args := append(sets.Args, t.ID)
+	q := fmt.Sprintf("UPDATE tasks SET %s, updated_at=now() WHERE id=$%d", strings.Join(cols, ", "), len(args))
+	if _, err := dbExec(ctx, s.DB, q, args...); err != nil {
+		return err
+	}
+	s.reindexTask(ctx, t.ID)
+	after, _ := s.one(ctx, `SELECT t.title, t.description, t.type, t.category, t.priority, t.due_date, t.estimate_hours AS est, t.spent_hours AS spent, t.rating, a.full_name AS assignee, t.assignee_id, t.resolution
+		FROM tasks t LEFT JOIN users a ON a.id=t.assignee_id WHERE t.id=?/*$1*/`, t.ID)
+	labels := map[string]string{"title": "عنوان", "type": "نوع", "category": "موضوع", "priority": "اولویت", "due_date": "ددلاین", "est": "تخمین", "spent": "زمان صرف‌شده", "rating": "امتیاز تسک", "assignee": "مسئول", "description": "شرح", "resolution": "راه‌حل"}
+	for k, label := range labels {
+		o, n := fmt.Sprint(before[k]), fmt.Sprint(after[k])
+		if o != n {
+			if k == "description" || k == "resolution" {
+				o, n = "", "(به‌روز شد)"
+			}
+			dbExec(ctx, s.DB, `INSERT INTO task_history(task_id, user_id, field, old_value, new_value) VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/,?/*$5*/)`, t.ID, u.ID, label, truncate(cleanNil(o), 250), truncate(cleanNil(n), 250))
+		}
+	}
+	if na := toInt64(after["assignee_id"]); na != 0 && na != toInt64(before["assignee_id"]) {
+		s.notify(ctx, na, fmt.Sprintf("تسک %s به شما محول شد: %s", t.Key, t.Title), "/tasks/"+t.Key)
+	}
+	writeJSON(w, 200, H{"ok": true})
+	return nil
+}
+
+func cleanNil(s string) string {
+	if s == "<nil>" {
+		return "—"
+	}
+	return s
+}
+
+func (s *Server) reindexTask(ctx context.Context, id int64) {
+	var key, title, cat, desc string
+	if dbQueryRow(ctx, s.DB, `SELECT key, title, category, description FROM tasks WHERE id=?/*$1*/`, id).Scan(&key, &title, &cat, &desc) == nil {
+		dbExec(ctx, s.DB, `UPDATE tasks SET search_text=?/*$2*/ WHERE id=?/*$1*/`, id, NormalizeFA(key+" "+title+" "+cat+" "+desc))
+	}
+}
+
+func (s *Server) taskStatus(w http.ResponseWriter, r *http.Request, u *User) error {
+	t, err := s.findTask(r.Context(), u, chi.URLParam(r, "key"))
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Status     string   `json:"status"`
+		Resolution string   `json:"resolution"`
+		Order      []string `json:"order"`
+	}
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	ctx := r.Context()
+	if _, ok := TaskStatusLabels[in.Status]; !ok {
+		return Bad("وضعیت نامعتبر است.")
+	}
+	okMove := in.Status == t.Status
+	for _, c := range taskActions(u, t)["statuses"].([]H) {
+		if c["value"] == in.Status {
+			okMove = true
+		}
+	}
+	if !okMove {
+		return Err(403, "شما اجازه این تغییر وضعیت را ندارید.")
+	}
+	if in.Status == "done" {
+		var open int
+		dbQueryRow(ctx, s.DB, `SELECT count(*) FROM tasks WHERE parent_id=?/*$1*/ AND status NOT IN ('done','rejected')`, t.ID).Scan(&open)
+		if open > 0 {
+			return Bad(fmt.Sprintf("این تسک %d زیرتسک باز دارد؛ ابتدا آن‌ها را ببندید.", open))
+		}
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	_, err = dbExec(ctx, tx, `UPDATE tasks SET status=?/*$2*/, updated_at=now(),
+		completed_at = CASE WHEN ?/*$2*/='done' THEN COALESCE(completed_at, now()) ELSE NULL END,
+		resolution = CASE WHEN ?/*$3*/<>'' THEN ?/*$3*/ ELSE resolution END WHERE id=?/*$1*/`, t.ID, in.Status, strings.TrimSpace(in.Resolution))
+	if err != nil {
+		return err
+	}
+	if len(in.Order) > 0 && u.IsManager() && t.ProjectID != nil {
+		for i, k := range in.Order {
+			dbExec(ctx, tx, `UPDATE tasks SET position=?/*$3*/ WHERE project_id=?/*$1*/ AND key=?/*$2*/`, *t.ProjectID, k, i)
+		}
+	}
+	if in.Status != t.Status {
+		dbExec(ctx, tx, `INSERT INTO task_history(task_id, user_id, field, old_value, new_value) VALUES (?/*$1*/,?/*$2*/,'وضعیت',?/*$3*/,?/*$4*/)`, t.ID, u.ID, TaskStatusLabels[t.Status], TaskStatusLabels[in.Status])
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if in.Status != t.Status {
+		msg := fmt.Sprintf("وضعیت %s به «%s» تغییر کرد", t.Key, TaskStatusLabels[in.Status])
+		for _, p := range []*int64{t.CreatorID, t.AssigneeID, t.HolderID} {
+			if p != nil && *p != u.ID {
+				s.notify(ctx, *p, msg, "/tasks/"+t.Key)
+			}
+		}
+		s.audit(r, u, "task", "تغییر وضعیت تسک", "task", t.Key, TaskStatusLabels[t.Status]+" → "+TaskStatusLabels[in.Status])
+	}
+	if in.Status == "done" && t.Status != "done" {
+		target := u.ID
+		if t.AssigneeID != nil {
+			target = *t.AssigneeID
+		} else if t.HolderID != nil {
+			target = *t.HolderID
+		}
+		if err := s.awardTaskRating(ctx, r, t, target); err != nil {
+			logger.Warn("task rating points", "err", err)
+		}
+		s.learnFromTask(ctx, t.ID) // a solved task becomes agent knowledge
+	}
+	writeJSON(w, 200, H{"ok": true, "status": in.Status})
+	return nil
+}
+
+// ---------- referral ----------
+func (s *Server) checkReferTarget(ctx context.Context, u *User, orgID, target int64) error {
+	var o *int64
+	var role string
+	if err := dbQueryRow(ctx, s.DB, `SELECT org_id, role FROM users WHERE id=?/*$1*/ AND active`, target).Scan(&o, &role); err != nil || !is(o, orgID) {
+		return FieldErr(map[string]string{"to_user": "گیرنده ارجاع عضو فعال این سازمان نیست."})
+	}
+	switch u.Role {
+	case CUS:
+		if role != SV {
+			return FieldErr(map[string]string{"to_user": "مشتری تسک را فقط به ناظر ارجاع می‌دهد."})
+		}
+	case SUP:
+		if role != SV && role != PM {
+			return FieldErr(map[string]string{"to_user": "کارشناس پشتیبانی تسک را به ناظر یا مدیر پروژه ارجاع می‌دهد."})
+		}
+	default:
+		if role == CUS {
+			return FieldErr(map[string]string{"to_user": "تسک به مشتری ارجاع نمی‌شود."})
+		}
+	}
+	return nil
+}
+
+func (s *Server) referTargets(w http.ResponseWriter, r *http.Request, u *User) error {
+	t, err := s.findTask(r.Context(), u, chi.URLParam(r, "key"))
+	if err != nil {
+		return err
+	}
+	roles := []string{PM, SV, DEV, SUP, OM}
+	switch u.Role {
+	case CUS:
+		roles = []string{SV}
+	case SUP:
+		roles = []string{SV, PM}
+	}
+	people, err := s.list(r.Context(), `SELECT u.id, u.full_name AS name, u.role, u.unit_id, un.name AS unit,
+		(SELECT count(*) FROM tasks x WHERE x.assignee_id=u.id AND x.status NOT IN ('done','rejected')) AS load
+		FROM users u LEFT JOIN units un ON un.id=u.unit_id WHERE u.active AND u.org_id=?/*$1*/ AND u.role IN (?/*$2*/) AND u.id<>?/*$3*/ ORDER BY u.role, u.full_name`, t.OrgID, roles, u.ID)
+	if err != nil {
+		return err
+	}
+	for _, m := range people {
+		m["role_label"] = RoleLabels[fmt.Sprint(m["role"])]
+	}
+	units := []map[string]any{}
+	if u.IsManager() {
+		units, _ = s.list(r.Context(), `SELECT id, name, kind FROM units WHERE org_id=?/*$1*/ ORDER BY name`, t.OrgID)
+	}
+	writeJSON(w, 200, H{"people": people, "units": units})
+	return nil
+}
+
+func (s *Server) taskRefer(w http.ResponseWriter, r *http.Request, u *User) error {
+	t, err := s.findTask(r.Context(), u, chi.URLParam(r, "key"))
+	if err != nil {
+		return err
+	}
+	if !taskActions(u, t)["refer"].(bool) {
+		return Err(403, "شما اجازه ارجاع این تسک را ندارید.")
+	}
+	var in struct {
+		ToUser int64  `json:"to_user"`
+		ToUnit int64  `json:"to_unit"`
+		Note   string `json:"note"`
+	}
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	ctx := r.Context()
+	if in.ToUser == 0 && in.ToUnit == 0 {
+		return Bad("گیرنده ارجاع (فرد یا واحد) را انتخاب کنید.")
+	}
+	if in.ToUnit != 0 && !u.IsManager() {
+		return Err(403, "ارجاع به واحد فقط برای ناظر، مدیر پروژه و مدیران است.")
+	}
+	var toRole string
+	if in.ToUser != 0 {
+		if err := s.checkReferTarget(ctx, u, t.OrgID, in.ToUser); err != nil {
+			return err
+		}
+		dbQueryRow(ctx, s.DB, `SELECT role FROM users WHERE id=?/*$1*/`, in.ToUser).Scan(&toRole)
+	}
+	var holder any
+	if in.ToUnit != 0 {
+		var uo int64
+		if dbQueryRow(ctx, s.DB, `SELECT org_id FROM units WHERE id=?/*$1*/`, in.ToUnit).Scan(&uo); uo != t.OrgID {
+			return FieldErr(map[string]string{"to_unit": "واحد متعلق به این سازمان نیست."})
+		}
+		var sv int64
+		if dbQueryRow(ctx, s.DB, `SELECT id FROM users WHERE unit_id=?/*$1*/ AND role='supervisor' AND active ORDER BY id LIMIT 1`, in.ToUnit).Scan(&sv) == nil {
+			holder = sv
+		}
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	dbExec(ctx, tx, `INSERT INTO task_referrals(task_id, from_user, to_user, to_unit, note) VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/,?/*$5*/)`, t.ID, u.ID, nzID(in.ToUser), nzID(in.ToUnit), strings.TrimSpace(in.Note))
+	if in.ToUnit != 0 {
+		dbExec(ctx, tx, `UPDATE tasks SET current_unit_id=?/*$2*/, updated_at=now() WHERE id=?/*$1*/`, t.ID, in.ToUnit)
+		if holder != nil && in.ToUser == 0 {
+			dbExec(ctx, tx, `UPDATE tasks SET current_holder_id=?/*$2*/ WHERE id=?/*$1*/`, t.ID, holder)
+		}
+	}
+	if in.ToUser != 0 {
+		holder = in.ToUser
+		if toRole == DEV || toRole == SUP { // referral to a worker = assignment
+			dbExec(ctx, tx, `UPDATE tasks SET assignee_id=?/*$2*/, current_holder_id=?/*$2*/, status=CASE WHEN status='new' THEN 'todo' ELSE status END, updated_at=now() WHERE id=?/*$1*/`, t.ID, in.ToUser)
+		} else {
+			dbExec(ctx, tx, `UPDATE tasks SET current_holder_id=?/*$2*/, updated_at=now() WHERE id=?/*$1*/`, t.ID, in.ToUser)
+		}
+		if in.ToUnit == 0 { // show the real unit of the person the task went to
+			dbExec(ctx, tx, `UPDATE tasks SET current_unit_id=COALESCE((SELECT unit_id FROM users WHERE id=?/*$2*/), current_unit_id) WHERE id=?/*$1*/`, t.ID, in.ToUser)
+		}
+	}
+	dbExec(ctx, tx, `INSERT INTO task_history(task_id, user_id, field, new_value) VALUES (?/*$1*/,?/*$2*/,'ارجاع',?/*$3*/)`, t.ID, u.ID, truncate(in.Note, 200))
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if h, ok := holder.(int64); ok {
+		s.notify(ctx, h, fmt.Sprintf("%s تسک %s را به شما ارجاع داد: %s", u.FullName, t.Key, t.Title), "/tasks/"+t.Key)
+	}
+	s.audit(r, u, "task", "ارجاع تسک", "task", t.Key, in.Note)
+	writeJSON(w, 200, H{"ok": true})
+	return nil
+}
+
+func (s *Server) taskComment(w http.ResponseWriter, r *http.Request, u *User) error {
+	t, err := s.findTask(r.Context(), u, chi.URLParam(r, "key"))
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Body     string `json:"body"`
+		Internal bool   `json:"internal"`
+	}
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	if strings.TrimSpace(in.Body) == "" {
+		return FieldErr(map[string]string{"body": "متن نظر خالی است."})
+	}
+	if u.Role == CUS {
+		in.Internal = false
+	}
+	ctx := r.Context()
+	if _, err := dbExec(ctx, s.DB, `INSERT INTO task_comments(task_id, author_id, body, internal) VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/)`, t.ID, u.ID, in.Body, in.Internal); err != nil {
+		return err
+	}
+	dbExec(ctx, s.DB, `UPDATE tasks SET updated_at=now() WHERE id=?/*$1*/`, t.ID)
+	notified := map[int64]bool{u.ID: true}
+	for _, word := range strings.Fields(in.Body) {
+		if strings.HasPrefix(word, "@") {
+			var mid int64
+			if dbQueryRow(ctx, s.DB, `SELECT id FROM users WHERE username=?/*$1*/ AND active`, strings.Trim(word[1:], ".,،:;")).Scan(&mid) == nil && !notified[mid] {
+				s.notify(ctx, mid, fmt.Sprintf("%s در %s به شما اشاره کرد", u.FullName, t.Key), "/tasks/"+t.Key)
+				notified[mid] = true
+			}
+		}
+	}
+	for _, p := range []*int64{t.AssigneeID, t.CreatorID, t.HolderID} {
+		if p != nil && !notified[*p] {
+			s.notify(ctx, *p, fmt.Sprintf("نظر جدید در %s: %s", t.Key, truncate(t.Title, 60)), "/tasks/"+t.Key)
+			notified[*p] = true
+		}
+	}
+	writeJSON(w, 201, H{"ok": true})
+	return nil
+}
+
+func (s *Server) taskDelete(w http.ResponseWriter, r *http.Request, u *User) error {
+	t, err := s.findTask(r.Context(), u, chi.URLParam(r, "key"))
+	if err != nil {
+		return err
+	}
+	// The super admin may purge a task at any stage — it is the only role that can
+	// erase recorded work together with the files uploaded against it. Everyone else
+	// (managers, the creator of a still-new request) may only remove a task that has
+	// no activity on it, so history, points and reports stay intact.
+	if u.Is(SA) {
+		return s.purgeTask(w, r, u, t)
+	}
+	if !taskActions(u, t)["delete"].(bool) {
+		return ErrForbidden
+	}
+	var subs, files, comments int
+	dbQueryRow(r.Context(), s.DB, `SELECT
+		(SELECT count(*) FROM tasks WHERE parent_id=?/*$1*/),
+		(SELECT count(*) FROM task_attachments WHERE task_id=?/*$1*/),
+		(SELECT count(*) FROM task_comments WHERE task_id=?/*$1*/)`, t.ID).Scan(&subs, &files, &comments)
+	if subs > 0 || files > 0 || comments > 0 {
+		return FieldErr(map[string]string{"id": "این تسک قابل حذف نیست؛ زیرتسک، فایل پیوست یا گفت‌وگو دارد. آن را ببندید یا از مدیر ارشد برای تخلیه کمک بگیرید."})
+	}
+	if _, err := dbExec(r.Context(), s.DB, `DELETE FROM tasks WHERE id=?/*$1*/`, t.ID); err != nil {
+		return err
+	}
+	s.audit(r, u, "task", "حذف تسک", "task", t.Key, t.Title)
+	w.WriteHeader(204)
+	return nil
+}
+
+// task categories in use: feed the category picker so the agent gets consistent topics
+func (s *Server) taskCategories(w http.ResponseWriter, r *http.Request, u *User) error {
+	items, err := s.list(r.Context(), `SELECT category AS name, count(*) AS n FROM (
+		SELECT category FROM tasks WHERE category<>'' AND (org_id=?/*$1*/ OR ?/*$1*/=0)
+		UNION ALL SELECT category FROM tickets WHERE category<>'' AND (org_id=?/*$1*/ OR ?/*$1*/=0)) x GROUP BY category ORDER BY n DESC LIMIT 60`, u.OrgID)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, items)
+	return nil
+}
+
+// ---------- kanban board ----------
+func (s *Server) projectBoard(w http.ResponseWriter, r *http.Request, u *User) error {
+	pid, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	proj, err := s.projectVisible(r.Context(), u, pid)
+	if err != nil {
+		return err
+	}
+	wh := &Where{}
+	taskScope(wh, u, "t")
+	wh.Add("t.project_id=?", pid)
+	wh.Add("t.parent_id IS NULL")
+	if v := q(r, "assignee"); v != "" {
+		wh.Add("t.assignee_id=?", v)
+	}
+	if v := q(r, "priority"); v != "" {
+		wh.Add("t.priority=?", v)
+	}
+	if v := NormalizeFA(q(r, "q")); v != "" {
+		wh.Add("t.search_text LIKE ?", "%"+v+"%")
+	}
+	items, err := s.list(r.Context(), "SELECT "+taskCols+" "+taskJoins+" WHERE "+wh.SQL()+" ORDER BY t.position, t.created_at DESC LIMIT 1000", wh.Args...)
+	if err != nil {
+		return err
+	}
+	cols := []H{}
+	by := map[string][]map[string]any{}
+	for _, m := range items {
+		labelTask(m)
+		st := fmt.Sprint(m["status"])
+		by[st] = append(by[st], m)
+	}
+	for _, st := range TaskStatuses {
+		if st == "rejected" {
+			continue
+		}
+		list := by[st]
+		if list == nil {
+			list = []map[string]any{}
+		}
+		cols = append(cols, H{"value": st, "label": TaskStatusLabels[st], "tasks": list})
+	}
+	members, _ := s.list(r.Context(), `SELECT id, full_name AS name, role FROM users WHERE org_id=?/*$1*/ AND active AND role IN ('developer','support','supervisor','project_manager') ORDER BY full_name`, proj["org_id"])
+	writeJSON(w, 200, H{"project": proj, "columns": cols, "members": members, "can_manage": u.IsManager(), "me": u.ID})
+	return nil
+}

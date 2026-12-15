@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <title>Taskron | مدیریت پروژه و ارتباط با مشتری</title>
+  <base href="/">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link id="app-favicon" rel="icon" type="image/png" href="favicon.png?v=20261214">
+  <script>
+    (function () {
+      var FAVICON_VERSION = '20261214';
+      var LIGHT_ICON = 'favicon.png?v=' + FAVICON_VERSION;
+      var DARK_ICON = 'favicon-dark.png?v=' + FAVICON_VERSION;
+
+      function ensureFaviconLink() {
+        var existing = Array.prototype.slice.call(document.querySelectorAll('link[rel~="icon"], link[rel="shortcut icon"]'));
+        var primary = document.getElementById('app-favicon');
+        if (!primary && existing.length > 0) {
+          primary = existing[0];
+          primary.id = 'app-favicon';
+        }
+        if (!primary) {
+          primary = document.createElement('link');
+          primary.id = 'app-favicon';
+          document.head.appendChild(primary);
+        }
+        primary.rel = 'icon';
+        primary.type = 'image/png';
+
+        existing.forEach(function (lnk) {
+          if (lnk !== primary && lnk.parentNode) {
+            lnk.parentNode.removeChild(lnk);
+          }
+        });
+        return primary;
+      }
+
+      function setFaviconHref(href) {
+        var fav = ensureFaviconLink();
+        if (fav.getAttribute('href') !== href) {
+          fav.setAttribute('href', href);
+        }
+      }
+
+      function applyThemeAssets(theme) {
+        var isDark = theme === 'dark';
+        try {
+          if (!isDark) {
+            setFaviconHref(LIGHT_ICON);
+            return;
+          }
+          var probe = new Image();
+          probe.onload = function () {
+            if (document.documentElement.getAttribute('data-theme') === 'dark') {
+              setFaviconHref(DARK_ICON);
+            }
+          };
+          probe.onerror = function () {
+            setFaviconHref(LIGHT_ICON);
+          };
+          probe.src = DARK_ICON;
+        } catch (e) {
+          try {
+            setFaviconHref(LIGHT_ICON);
+          } catch (_) {}
+        }
+      }
+
+      var currentTheme = 'light';
+      try {
+        currentTheme = localStorage.getItem('crm.theme') === 'dark' ? 'dark' : 'light';
+      } catch (e) {}
+      document.documentElement.setAttribute('data-theme', currentTheme);
+      applyThemeAssets(currentTheme);
+
+      try {
+        var observer = new MutationObserver(function () {
+          var attr = document.documentElement.getAttribute('data-theme');
+          if (attr === 'dark' || attr === 'light') {
+            applyThemeAssets(attr);
+          }
+        });
+        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <app-root></app-root>
+</body>
+</html>

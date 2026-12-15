@@ -1,0 +1,444 @@
+﻿[2026-12-10 23:49:18] watchdog starting; building server...
+[2026-12-10 23:49:20] build ok
+[2026-12-10 23:49:20] started api pid=2728
+[2026-12-10 23:49:20] watchdog running; press Ctrl+C in this window to stop.
+[2026-12-10 23:49:45] api exited (code=); restarting in 2s
+[2026-12-10 23:49:47] started api pid=21156
+[2026-12-10 23:49:52] api exited (code=); restarting in 2s
+[2026-12-10 23:49:54] started api pid=17916
+[2026-12-10 23:49:59] api exited (code=); restarting in 2s
+[2026-12-10 23:50:01] started api pid=12620
+[2026-12-10 23:50:06] api exited (code=); restarting in 2s
+[2026-12-10 23:50:08] started api pid=12300
+[2026-12-10 23:50:13] api exited (code=); restarting in 2s
+[2026-12-10 23:50:15] started api pid=20816
+[2026-12-10 23:50:20] api exited (code=); restarting in 2s
+[2026-12-10 23:50:22] started api pid=16504
+[2026-12-10 23:50:27] api exited (code=); restarting in 2s
+[2026-12-10 23:50:29] started api pid=8256
+[2026-12-10 23:50:49] watchdog starting; building server...
+[2026-12-10 23:50:51] build ok
+[2026-12-10 23:50:51] started api pid=10216 out=api-20261210-235051.out.log
+[2026-12-10 23:50:51] watchdog running.
+[2026-12-10 23:51:06] api exited; restarting
+[2026-12-10 23:51:07] started api pid=13128 out=api-20261210-235107.out.log
+[2026-12-10 23:51:12] api exited; restarting
+[2026-12-10 23:51:13] started api pid=9716 out=api-20261210-235113.out.log
+[2026-12-10 23:51:18] api exited; restarting
+[2026-12-10 23:51:20] started api pid=13276 out=api-20261210-235119.out.log
+[2026-12-10 23:51:25] api exited; restarting
+[2026-12-10 23:51:26] started api pid=7164 out=api-20261210-235126.out.log
+[2026-12-10 23:51:31] api exited; restarting
+[2026-12-10 23:51:32] started api pid=13112 out=api-20261210-235132.out.log
+[2026-12-10 23:51:37] api exited; restarting
+[2026-12-10 23:51:38] started api pid=12736 out=api-20261210-235138.out.log
+[2026-12-10 23:51:43] api exited; restarting
+[2026-12-10 23:51:44] started api pid=14660 out=api-20261210-235144.out.log
+[2026-12-10 23:51:49] api exited; restarting
+[2026-12-10 23:51:50] started api pid=19448 out=api-20261210-235150.out.log
+[2026-12-10 23:51:55] api exited; restarting
+[2026-12-10 23:51:56] started api pid=4048 out=api-20261210-235156.out.log
+[2026-12-10 23:52:01] api exited; restarting
+[2026-12-10 23:52:02] started api pid=13580 out=api-20261210-235202.out.log
+[2026-12-10 23:52:07] api exited; restarting
+[2026-12-10 23:52:08] started api pid=5944 out=api-20261210-235208.out.log
+[2026-12-10 23:52:13] api exited; restarting
+[2026-12-10 23:52:15] started api pid=13400 out=api-20261210-235215.out.log
+[2026-12-10 23:52:20] api exited; restarting
+[2026-12-10 23:52:21] started api pid=21356 out=api-20261210-235221.out.log
+[2026-12-10 23:52:26] api exited; restarting
+[2026-12-10 23:52:27] started api pid=4212 out=api-20261210-235227.out.log
+[2026-12-10 23:52:32] api exited; restarting
+[2026-12-10 23:52:33] started api pid=2872 out=api-20261210-235233.out.log
+[2026-12-10 23:52:38] api exited; restarting
+[2026-12-10 23:52:39] started api pid=13056 out=api-20261210-235239.out.log
+[2026-12-10 23:52:44] api exited; restarting
+[2026-12-10 23:52:45] started api pid=12440 out=api-20261210-235245.out.log
+[2026-12-10 23:52:50] api exited; restarting
+[2026-12-10 23:52:51] started api pid=12488 out=api-20261210-235251.out.log
+[2026-12-10 23:52:56] api exited; restarting
+[2026-12-10 23:52:57] started api pid=14800 out=api-20261210-235257.out.log
+[2026-12-10 23:53:02] api exited; restarting
+[2026-12-10 23:53:03] started api pid=13060 out=api-20261210-235303.out.log
+[2026-12-10 23:53:08] api exited; restarting
+[2026-12-10 23:53:10] started api pid=15592 out=api-20261210-235309.out.log
+[2026-12-10 23:53:15] api exited; restarting
+[2026-12-10 23:53:16] started api pid=19920 out=api-20261210-235316.out.log
+[2026-12-10 23:53:21] api exited; restarting
+[2026-12-10 23:53:22] started api pid=16360 out=api-20261210-235322.out.log
+[2026-12-10 23:53:27] api exited; restarting
+[2026-12-10 23:53:28] started api pid=8796 out=api-20261210-235328.out.log
+[2026-12-10 23:53:33] api exited; restarting
+[2026-12-10 23:53:34] started api pid=4676 out=api-20261210-235334.out.log
+[2026-12-10 23:53:39] api exited; restarting
+[2026-12-10 23:53:40] started api pid=10788 out=api-20261210-235340.out.log
+[2026-12-10 23:53:45] api exited; restarting
+[2026-12-10 23:53:46] started api pid=2896 out=api-20261210-235346.out.log
+[2026-12-10 23:53:51] api exited; restarting
+[2026-12-10 23:53:52] started api pid=2620 out=api-20261210-235352.out.log
+[2026-12-10 23:53:57] api exited; restarting
+[2026-12-10 23:53:58] started api pid=18256 out=api-20261210-235358.out.log
+[2026-12-10 23:54:03] api exited; restarting
+[2026-12-10 23:54:04] started api pid=16960 out=api-20261210-235404.out.log
+[2026-12-10 23:54:09] api exited; restarting
+[2026-12-10 23:54:10] started api pid=7284 out=api-20261210-235410.out.log
+[2026-12-10 23:54:15] api exited; restarting
+[2026-12-10 23:54:17] started api pid=19936 out=api-20261210-235416.out.log
+[2026-12-10 23:54:22] api exited; restarting
+[2026-12-10 23:54:23] started api pid=5260 out=api-20261210-235423.out.log
+[2026-12-10 23:54:28] api exited; restarting
+[2026-12-10 23:54:29] started api pid=6472 out=api-20261210-235429.out.log
+[2026-12-10 23:54:34] api exited; restarting
+[2026-12-10 23:54:35] started api pid=7896 out=api-20261210-235435.out.log
+[2026-12-10 23:54:40] api exited; restarting
+[2026-12-10 23:54:41] started api pid=9648 out=api-20261210-235441.out.log
+[2026-12-10 23:54:46] api exited; restarting
+[2026-12-10 23:54:47] started api pid=19048 out=api-20261210-235447.out.log
+[2026-12-10 23:54:52] api exited; restarting
+[2026-12-10 23:54:53] started api pid=10532 out=api-20261210-235453.out.log
+[2026-12-10 23:54:58] api exited; restarting
+[2026-12-10 23:54:59] started api pid=13820 out=api-20261210-235459.out.log
+[2026-12-10 23:55:04] api exited; restarting
+[2026-12-10 23:55:05] started api pid=8256 out=api-20261210-235505.out.log
+[2026-12-10 23:55:10] api exited; restarting
+[2026-12-10 23:55:11] started api pid=12384 out=api-20261210-235511.out.log
+[2026-12-10 23:55:16] api exited; restarting
+[2026-12-10 23:55:17] started api pid=9688 out=api-20261210-235517.out.log
+[2026-12-10 23:55:22] api exited; restarting
+[2026-12-10 23:55:24] started api pid=19160 out=api-20261210-235523.out.log
+[2026-12-10 23:55:29] api exited; restarting
+[2026-12-10 23:55:30] started api pid=18924 out=api-20261210-235530.out.log
+[2026-12-10 23:55:35] api exited; restarting
+[2026-12-10 23:55:36] started api pid=10252 out=api-20261210-235536.out.log
+[2026-12-10 23:55:41] api exited; restarting
+[2026-12-10 23:55:42] started api pid=19548 out=api-20261210-235542.out.log
+[2026-12-10 23:55:47] api exited; restarting
+[2026-12-10 23:55:48] started api pid=15864 out=api-20261210-235548.out.log
+[2026-12-10 23:55:53] api exited; restarting
+[2026-12-10 23:55:54] started api pid=21440 out=api-20261210-235554.out.log
+[2026-12-10 23:55:59] api exited; restarting
+[2026-12-10 23:56:00] started api pid=18972 out=api-20261210-235600.out.log
+[2026-12-10 23:56:05] api exited; restarting
+[2026-12-10 23:56:06] started api pid=8964 out=api-20261210-235606.out.log
+[2026-12-10 23:56:11] api exited; restarting
+[2026-12-10 23:56:12] started api pid=20760 out=api-20261210-235612.out.log
+[2026-12-10 23:56:17] api exited; restarting
+[2026-12-10 23:56:19] started api pid=11748 out=api-20261210-235618.out.log
+[2026-12-10 23:56:24] api exited; restarting
+[2026-12-10 23:56:25] started api pid=10872 out=api-20261210-235625.out.log
+[2026-12-10 23:56:30] api exited; restarting
+[2026-12-10 23:56:31] started api pid=14516 out=api-20261210-235631.out.log
+[2026-12-10 23:56:36] api exited; restarting
+[2026-12-10 23:56:37] started api pid=18184 out=api-20261210-235637.out.log
+[2026-12-10 23:56:42] api exited; restarting
+[2026-12-10 23:56:43] started api pid=5032 out=api-20261210-235643.out.log
+[2026-12-10 23:56:48] api exited; restarting
+[2026-12-10 23:56:49] started api pid=10480 out=api-20261210-235649.out.log
+[2026-12-10 23:56:54] api exited; restarting
+[2026-12-10 23:56:55] started api pid=18200 out=api-20261210-235655.out.log
+[2026-12-10 23:57:00] api exited; restarting
+[2026-12-10 23:57:01] started api pid=7968 out=api-20261210-235701.out.log
+[2026-12-10 23:57:06] api exited; restarting
+[2026-12-10 23:57:07] started api pid=6324 out=api-20261210-235707.out.log
+[2026-12-10 23:57:12] api exited; restarting
+[2026-12-10 23:57:14] started api pid=21436 out=api-20261210-235714.out.log
+[2026-12-10 23:57:19] api exited; restarting
+[2026-12-10 23:57:20] started api pid=7252 out=api-20261210-235720.out.log
+[2026-12-10 23:57:25] api exited; restarting
+[2026-12-10 23:57:26] started api pid=19448 out=api-20261210-235726.out.log
+[2026-12-10 23:57:31] api exited; restarting
+[2026-12-10 23:57:32] started api pid=14648 out=api-20261210-235732.out.log
+[2026-12-10 23:57:37] api exited; restarting
+[2026-12-10 23:57:38] started api pid=11824 out=api-20261210-235738.out.log
+[2026-12-10 23:57:43] api exited; restarting
+[2026-12-10 23:57:44] started api pid=17380 out=api-20261210-235744.out.log
+[2026-12-10 23:57:49] api exited; restarting
+[2026-12-10 23:57:50] started api pid=8860 out=api-20261210-235750.out.log
+[2026-12-10 23:57:55] api exited; restarting
+[2026-12-10 23:57:56] started api pid=7896 out=api-20261210-235756.out.log
+[2026-12-10 23:58:01] api exited; restarting
+[2026-12-10 23:58:02] started api pid=6216 out=api-20261210-235802.out.log
+[2026-12-10 23:58:07] api exited; restarting
+[2026-12-10 23:58:08] started api pid=11924 out=api-20261210-235808.out.log
+[2026-12-10 23:58:13] api exited; restarting
+[2026-12-10 23:58:14] started api pid=20856 out=api-20261210-235814.out.log
+[2026-12-10 23:58:19] api exited; restarting
+[2026-12-10 23:58:21] started api pid=18268 out=api-20261210-235820.out.log
+[2026-12-10 23:58:26] api exited; restarting
+[2026-12-10 23:58:27] started api pid=15920 out=api-20261210-235827.out.log
+[2026-12-10 23:58:32] api exited; restarting
+[2026-12-10 23:58:33] started api pid=14700 out=api-20261210-235833.out.log
+[2026-12-10 23:58:38] api exited; restarting
+[2026-12-10 23:58:39] started api pid=7980 out=api-20261210-235839.out.log
+[2026-12-10 23:58:44] api exited; restarting
+[2026-12-10 23:58:45] started api pid=20772 out=api-20261210-235845.out.log
+[2026-12-10 23:58:50] api exited; restarting
+[2026-12-10 23:58:51] started api pid=3720 out=api-20261210-235851.out.log
+[2026-12-10 23:58:56] api exited; restarting
+[2026-12-10 23:58:57] started api pid=19644 out=api-20261210-235857.out.log
+[2026-12-10 23:59:02] api exited; restarting
+[2026-12-10 23:59:03] started api pid=17068 out=api-20261210-235903.out.log
+[2026-12-10 23:59:08] api exited; restarting
+[2026-12-10 23:59:09] started api pid=18112 out=api-20261210-235909.out.log
+[2026-12-10 23:59:14] api exited; restarting
+[2026-12-10 23:59:15] started api pid=12348 out=api-20261210-235915.out.log
+[2026-12-10 23:59:20] api exited; restarting
+[2026-12-10 23:59:21] started api pid=20904 out=api-20261210-235921.out.log
+[2026-12-10 23:59:26] api exited; restarting
+[2026-12-10 23:59:27] started api pid=21312 out=api-20261210-235927.out.log
+[2026-12-10 23:59:32] api exited; restarting
+[2026-12-10 23:59:33] started api pid=17516 out=api-20261210-235933.out.log
+[2026-12-10 23:59:38] api exited; restarting
+[2026-12-10 23:59:40] started api pid=7356 out=api-20261210-235940.out.log
+[2026-12-10 23:59:45] api exited; restarting
+[2026-12-10 23:59:46] started api pid=11580 out=api-20261210-235946.out.log
+[2026-12-10 23:59:51] api exited; restarting
+[2026-12-10 23:59:52] started api pid=16664 out=api-20261210-235952.out.log
+[2026-12-10 23:59:57] api exited; restarting
+[2026-12-10 23:59:58] started api pid=13116 out=api-20261210-235958.out.log
+[2026-12-11 00:00:03] api exited; restarting
+[2026-12-11 00:00:04] started api pid=1792 out=api-20261211-000004.out.log
+[2026-12-11 00:00:09] api exited; restarting
+[2026-12-11 00:00:10] started api pid=5944 out=api-20261211-000010.out.log
+[2026-12-11 00:00:15] api exited; restarting
+[2026-12-11 00:00:16] started api pid=16708 out=api-20261211-000016.out.log
+[2026-12-11 00:00:21] api exited; restarting
+[2026-12-11 00:00:22] started api pid=2612 out=api-20261211-000022.out.log
+[2026-12-11 00:00:27] api exited; restarting
+[2026-12-11 00:00:28] started api pid=5500 out=api-20261211-000028.out.log
+[2026-12-11 00:00:33] api exited; restarting
+[2026-12-11 00:00:34] started api pid=19832 out=api-20261211-000034.out.log
+[2026-12-11 00:00:39] api exited; restarting
+[2026-12-11 00:00:40] started api pid=15824 out=api-20261211-000040.out.log
+[2026-12-11 00:00:45] api exited; restarting
+[2026-12-11 00:00:46] started api pid=16444 out=api-20261211-000046.out.log
+[2026-12-11 00:00:51] api exited; restarting
+[2026-12-11 00:00:52] started api pid=804 out=api-20261211-000052.out.log
+[2026-12-11 00:00:57] api exited; restarting
+[2026-12-11 00:00:59] started api pid=2124 out=api-20261211-000059.out.log
+[2026-12-11 00:01:04] api exited; restarting
+[2026-12-11 00:01:05] started api pid=5504 out=api-20261211-000105.out.log
+[2026-12-11 00:01:10] api exited; restarting
+[2026-12-11 00:01:11] started api pid=1536 out=api-20261211-000111.out.log
+[2026-12-11 00:01:16] api exited; restarting
+[2026-12-11 00:01:17] started api pid=13768 out=api-20261211-000117.out.log
+[2026-12-11 00:01:22] api exited; restarting
+[2026-12-11 00:01:23] started api pid=7124 out=api-20261211-000123.out.log
+[2026-12-11 00:01:28] api exited; restarting
+[2026-12-11 00:01:29] started api pid=11128 out=api-20261211-000129.out.log
+[2026-12-11 00:01:34] api exited; restarting
+[2026-12-11 00:01:35] started api pid=17740 out=api-20261211-000135.out.log
+[2026-12-11 00:01:40] api exited; restarting
+[2026-12-11 00:01:41] started api pid=19380 out=api-20261211-000141.out.log
+[2026-12-11 00:01:46] api exited; restarting
+[2026-12-11 00:01:47] started api pid=9748 out=api-20261211-000147.out.log
+[2026-12-11 00:01:52] api exited; restarting
+[2026-12-11 00:01:53] started api pid=14268 out=api-20261211-000153.out.log
+[2026-12-11 00:01:58] api exited; restarting
+[2026-12-11 00:01:59] started api pid=4700 out=api-20261211-000159.out.log
+[2026-12-11 00:02:04] api exited; restarting
+[2026-12-11 00:02:05] started api pid=21304 out=api-20261211-000205.out.log
+[2026-12-11 00:02:10] api exited; restarting
+[2026-12-11 00:02:12] started api pid=7936 out=api-20261211-000211.out.log
+[2026-12-11 00:02:17] api exited; restarting
+[2026-12-11 00:02:18] started api pid=14976 out=api-20261211-000218.out.log
+[2026-12-11 00:02:23] api exited; restarting
+[2026-12-11 00:02:24] started api pid=17164 out=api-20261211-000224.out.log
+[2026-12-11 00:02:29] api exited; restarting
+[2026-12-11 00:02:30] started api pid=1160 out=api-20261211-000230.out.log
+[2026-12-11 00:02:35] api exited; restarting
+[2026-12-11 00:02:36] started api pid=9532 out=api-20261211-000236.out.log
+[2026-12-11 00:02:41] api exited; restarting
+[2026-12-11 00:02:42] started api pid=12036 out=api-20261211-000242.out.log
+[2026-12-11 00:02:47] api exited; restarting
+[2026-12-11 00:02:48] started api pid=11200 out=api-20261211-000248.out.log
+[2026-12-11 00:02:53] api exited; restarting
+[2026-12-11 00:02:54] started api pid=18844 out=api-20261211-000254.out.log
+[2026-12-11 00:02:59] api exited; restarting
+[2026-12-11 00:03:00] started api pid=8156 out=api-20261211-000300.out.log
+[2026-12-11 00:03:05] api exited; restarting
+[2026-12-11 00:03:06] started api pid=8124 out=api-20261211-000306.out.log
+[2026-12-11 00:03:11] api exited; restarting
+[2026-12-11 00:03:12] started api pid=21364 out=api-20261211-000312.out.log
+[2026-12-11 00:03:17] api exited; restarting
+[2026-12-11 00:03:19] started api pid=13444 out=api-20261211-000319.out.log
+[2026-12-11 00:03:24] api exited; restarting
+[2026-12-11 00:03:25] started api pid=21400 out=api-20261211-000325.out.log
+[2026-12-11 00:03:30] api exited; restarting
+[2026-12-11 00:03:31] started api pid=18092 out=api-20261211-000331.out.log
+[2026-12-11 00:03:36] api exited; restarting
+[2026-12-11 00:03:37] started api pid=19936 out=api-20261211-000337.out.log
+[2026-12-11 00:03:42] api exited; restarting
+[2026-12-11 00:03:43] started api pid=8340 out=api-20261211-000343.out.log
+[2026-12-11 00:03:48] api exited; restarting
+[2026-12-11 00:03:49] started api pid=5628 out=api-20261211-000349.out.log
+[2026-12-11 00:03:54] api exited; restarting
+[2026-12-11 00:03:55] started api pid=4496 out=api-20261211-000355.out.log
+[2026-12-11 00:04:00] api exited; restarting
+[2026-12-11 00:04:01] started api pid=6472 out=api-20261211-000401.out.log
+[2026-12-11 00:04:06] api exited; restarting
+[2026-12-11 00:04:07] started api pid=8444 out=api-20261211-000407.out.log
+[2026-12-11 00:04:12] api exited; restarting
+[2026-12-11 00:04:13] started api pid=18372 out=api-20261211-000413.out.log
+[2026-12-11 00:04:18] api exited; restarting
+[2026-12-11 00:04:19] started api pid=4792 out=api-20261211-000419.out.log
+[2026-12-11 00:04:24] api exited; restarting
+[2026-12-11 00:04:25] started api pid=16708 out=api-20261211-000425.out.log
+[2026-12-11 00:04:30] api exited; restarting
+[2026-12-11 00:04:31] started api pid=13372 out=api-20261211-000431.out.log
+[2026-12-11 00:04:36] api exited; restarting
+[2026-12-11 00:04:38] started api pid=12804 out=api-20261211-000438.out.log
+[2026-12-11 00:04:43] api exited; restarting
+[2026-12-11 00:04:44] started api pid=9116 out=api-20261211-000444.out.log
+[2026-12-11 00:04:49] api exited; restarting
+[2026-12-11 00:04:50] started api pid=21356 out=api-20261211-000450.out.log
+[2026-12-11 00:04:55] api exited; restarting
+[2026-12-11 00:04:56] started api pid=20580 out=api-20261211-000456.out.log
+[2026-12-11 00:05:01] api exited; restarting
+[2026-12-11 00:05:02] started api pid=10892 out=api-20261211-000502.out.log
+[2026-12-11 00:05:07] api exited; restarting
+[2026-12-11 00:05:08] started api pid=12844 out=api-20261211-000508.out.log
+[2026-12-11 00:05:13] api exited; restarting
+[2026-12-11 00:05:14] started api pid=14884 out=api-20261211-000514.out.log
+[2026-12-11 00:05:19] api exited; restarting
+[2026-12-11 00:05:20] started api pid=19644 out=api-20261211-000520.out.log
+[2026-12-11 00:05:25] api exited; restarting
+[2026-12-11 00:05:26] started api pid=6500 out=api-20261211-000526.out.log
+[2026-12-11 00:05:31] api exited; restarting
+[2026-12-11 00:05:32] started api pid=5476 out=api-20261211-000532.out.log
+[2026-12-11 00:05:37] api exited; restarting
+[2026-12-11 00:05:38] started api pid=16400 out=api-20261211-000538.out.log
+[2026-12-11 00:05:43] api exited; restarting
+[2026-12-11 00:05:44] started api pid=19688 out=api-20261211-000544.out.log
+[2026-12-11 00:05:49] api exited; restarting
+[2026-12-11 00:05:51] started api pid=10660 out=api-20261211-000551.out.log
+[2026-12-11 00:05:56] api exited; restarting
+[2026-12-11 00:05:57] started api pid=10108 out=api-20261211-000557.out.log
+[2026-12-11 00:06:02] api exited; restarting
+[2026-12-11 00:06:03] started api pid=9156 out=api-20261211-000603.out.log
+[2026-12-11 00:06:08] api exited; restarting
+[2026-12-11 00:06:09] started api pid=9316 out=api-20261211-000609.out.log
+[2026-12-11 00:06:14] api exited; restarting
+[2026-12-11 00:06:15] started api pid=272 out=api-20261211-000615.out.log
+[2026-12-11 00:06:20] api exited; restarting
+[2026-12-11 00:06:21] started api pid=6288 out=api-20261211-000621.out.log
+[2026-12-11 00:06:26] api exited; restarting
+[2026-12-11 00:06:27] started api pid=19796 out=api-20261211-000627.out.log
+[2026-12-11 00:06:32] api exited; restarting
+[2026-12-11 00:06:33] started api pid=12176 out=api-20261211-000633.out.log
+[2026-12-11 00:06:38] api exited; restarting
+[2026-12-11 00:06:39] started api pid=11696 out=api-20261211-000639.out.log
+[2026-12-11 00:06:44] api exited; restarting
+[2026-12-11 00:06:45] started api pid=2228 out=api-20261211-000645.out.log
+[2026-12-11 00:06:50] api exited; restarting
+[2026-12-11 00:06:51] started api pid=16376 out=api-20261211-000651.out.log
+[2026-12-11 00:06:56] api exited; restarting
+[2026-12-11 00:06:58] started api pid=9864 out=api-20261211-000657.out.log
+[2026-12-11 00:07:03] api exited; restarting
+[2026-12-11 00:07:04] started api pid=20320 out=api-20261211-000704.out.log
+[2026-12-11 00:07:09] api exited; restarting
+[2026-12-11 00:07:10] started api pid=11808 out=api-20261211-000710.out.log
+[2026-12-11 00:07:15] api exited; restarting
+[2026-12-11 00:07:16] started api pid=18236 out=api-20261211-000716.out.log
+[2026-12-11 00:07:21] api exited; restarting
+[2026-12-11 00:07:22] started api pid=5156 out=api-20261211-000722.out.log
+[2026-12-11 00:07:27] api exited; restarting
+[2026-12-11 00:07:28] started api pid=21204 out=api-20261211-000728.out.log
+[2026-12-11 00:07:33] api exited; restarting
+[2026-12-11 00:07:34] started api pid=13884 out=api-20261211-000734.out.log
+[2026-12-11 00:07:39] api exited; restarting
+[2026-12-11 00:07:40] started api pid=15128 out=api-20261211-000740.out.log
+[2026-12-11 00:07:45] api exited; restarting
+[2026-12-11 00:07:46] started api pid=19260 out=api-20261211-000746.out.log
+[2026-12-11 00:07:51] api exited; restarting
+[2026-12-11 00:07:52] started api pid=2024 out=api-20261211-000752.out.log
+[2026-12-11 00:07:57] api exited; restarting
+[2026-12-11 00:07:58] started api pid=16500 out=api-20261211-000758.out.log
+[2026-12-11 00:08:03] api exited; restarting
+[2026-12-11 00:08:04] started api pid=13896 out=api-20261211-000804.out.log
+[2026-12-11 00:08:09] api exited; restarting
+[2026-12-11 00:08:11] started api pid=11232 out=api-20261211-000810.out.log
+[2026-12-11 00:08:16] api exited; restarting
+[2026-12-11 00:08:17] started api pid=19792 out=api-20261211-000817.out.log
+[2026-12-11 00:08:22] api exited; restarting
+[2026-12-11 00:08:23] started api pid=9792 out=api-20261211-000823.out.log
+[2026-12-11 00:08:28] api exited; restarting
+[2026-12-11 00:08:29] started api pid=4908 out=api-20261211-000829.out.log
+[2026-12-11 00:08:34] api exited; restarting
+[2026-12-11 00:08:35] started api pid=20552 out=api-20261211-000835.out.log
+[2026-12-11 00:08:40] api exited; restarting
+[2026-12-11 00:08:41] started api pid=18908 out=api-20261211-000841.out.log
+[2026-12-11 00:08:46] api exited; restarting
+[2026-12-11 00:08:47] started api pid=16040 out=api-20261211-000847.out.log
+[2026-12-11 00:08:52] api exited; restarting
+[2026-12-11 00:08:53] started api pid=7244 out=api-20261211-000853.out.log
+[2026-12-11 00:08:58] api exited; restarting
+[2026-12-11 00:08:59] started api pid=15824 out=api-20261211-000859.out.log
+[2026-12-11 00:09:04] api exited; restarting
+[2026-12-11 00:09:05] started api pid=14280 out=api-20261211-000905.out.log
+[2026-12-11 00:09:10] api exited; restarting
+[2026-12-11 00:09:11] started api pid=18464 out=api-20261211-000911.out.log
+[2026-12-11 00:09:16] api exited; restarting
+[2026-12-11 00:09:18] started api pid=272 out=api-20261211-000918.out.log
+[2026-12-11 00:09:23] api exited; restarting
+[2026-12-11 00:09:24] started api pid=20024 out=api-20261211-000924.out.log
+[2026-12-11 00:09:29] api exited; restarting
+[2026-12-11 00:09:30] started api pid=4232 out=api-20261211-000930.out.log
+[2026-12-11 00:09:35] api exited; restarting
+[2026-12-11 00:09:36] started api pid=13116 out=api-20261211-000936.out.log
+[2026-12-11 00:09:41] api exited; restarting
+[2026-12-11 00:09:42] started api pid=12976 out=api-20261211-000942.out.log
+[2026-12-11 00:09:47] api exited; restarting
+[2026-12-11 00:09:48] started api pid=17528 out=api-20261211-000948.out.log
+[2026-12-11 00:09:53] api exited; restarting
+[2026-12-11 00:09:54] started api pid=9368 out=api-20261211-000954.out.log
+[2026-12-11 00:09:59] api exited; restarting
+[2026-12-11 00:10:00] started api pid=16376 out=api-20261211-001000.out.log
+[2026-12-11 00:10:05] api exited; restarting
+[2026-12-11 00:10:06] started api pid=20588 out=api-20261211-001006.out.log
+[2026-12-11 00:10:11] api exited; restarting
+[2026-12-11 00:10:12] started api pid=10048 out=api-20261211-001012.out.log
+[2026-12-11 00:10:17] api exited; restarting
+[2026-12-11 00:10:19] started api pid=17200 out=api-20261211-001019.out.log
+[2026-12-11 00:10:24] api exited; restarting
+[2026-12-11 00:10:25] started api pid=18236 out=api-20261211-001025.out.log
+[2026-12-11 00:10:30] api exited; restarting
+[2026-12-11 00:10:31] started api pid=8316 out=api-20261211-001031.out.log
+[2026-12-11 00:10:36] api exited; restarting
+[2026-12-11 00:10:37] started api pid=9568 out=api-20261211-001037.out.log
+[2026-12-11 00:10:42] api exited; restarting
+[2026-12-11 00:10:43] started api pid=7252 out=api-20261211-001043.out.log
+[2026-12-11 00:10:48] api exited; restarting
+[2026-12-11 00:10:49] started api pid=11164 out=api-20261211-001049.out.log
+[2026-12-11 00:10:54] api exited; restarting
+[2026-12-11 00:10:55] started api pid=7284 out=api-20261211-001055.out.log
+[2026-12-11 00:11:00] api exited; restarting
+[2026-12-11 00:11:01] started api pid=11132 out=api-20261211-001101.out.log
+[2026-12-11 00:11:06] api exited; restarting
+[2026-12-11 00:11:07] started api pid=18636 out=api-20261211-001107.out.log
+[2026-12-11 00:11:12] api exited; restarting
+[2026-12-11 00:11:13] started api pid=14812 out=api-20261211-001113.out.log
+[2026-12-11 00:11:18] api exited; restarting
+[2026-12-11 00:11:19] started api pid=18732 out=api-20261211-001119.out.log
+[2026-12-11 00:11:24] api exited; restarting
+[2026-12-11 00:11:25] started api pid=8920 out=api-20261211-001125.out.log
+[2026-12-11 00:11:31] api exited; restarting
+[2026-12-11 00:11:32] started api pid=15060 out=api-20261211-001132.out.log
+[2026-12-11 00:11:37] api exited; restarting
+[2026-12-11 00:11:38] started api pid=9616 out=api-20261211-001138.out.log
+[2026-12-11 00:11:43] api exited; restarting
+[2026-12-11 00:11:44] started api pid=13652 out=api-20261211-001144.out.log
+[2026-12-11 00:11:49] api exited; restarting
+[2026-12-11 00:11:50] started api pid=9940 out=api-20261211-001150.out.log
+[2026-12-11 00:11:55] api exited; restarting
+[2026-12-11 00:11:56] started api pid=13368 out=api-20261211-001156.out.log
+[2026-12-11 00:12:01] api exited; restarting
+[2026-12-11 00:12:02] started api pid=9792 out=api-20261211-001202.out.log
+[2026-12-11 00:12:07] api exited; restarting
+[2026-12-11 00:12:08] started api pid=20376 out=api-20261211-001208.out.log
+[2026-12-11 00:12:13] api exited; restarting
+[2026-12-11 00:12:14] started api pid=14384 out=api-20261211-001214.out.log
+[2026-12-11 00:12:19] api exited; restarting
+[2026-12-11 00:12:20] started api pid=18932 out=api-20261211-001220.out.log
+[2026-12-11 00:12:25] api exited; restarting
+[2026-12-11 00:12:26] started api pid=21064 out=api-20261211-001226.out.log

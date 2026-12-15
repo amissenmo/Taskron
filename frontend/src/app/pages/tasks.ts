@@ -1,0 +1,376 @@
+import { Component, ElementRef, Input, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ApiService } from '../core/api.service';
+import { AuthService } from '../core/auth.service';
+import { MetaService } from '../core/meta.service';
+import { ToastService } from '../core/toast.service';
+import { AgentPanel } from '../shared/agent-panel';
+import { JDateInput } from '../shared/jdate-input';
+import { FaPipe } from '../shared/pipes';
+import { Badge, Due, ExcelButton, FieldError, Loading, Modal, Pager, Stars, TaskTable } from '../shared/ui';
+
+// ---------------------------------------------------------------- list / advanced search
+@Component({
+  selector: 'app-task-list', imports: [FormsModule, RouterLink, TaskTable, ExcelButton, Pager, JDateInput, FaPipe],
+  template: `
+<div class="page-head"><div><h1>{{ title() }}</h1><div class="sub">{{ (data()?.count ?? 0) | fa }} تسک مطابق فیلترها</div></div>
+  <div class="d-flex gap-2"><app-excel path="tasks" [params]="params()" />
+  @if (auth.can('tasks_create')) {<a class="btn btn-primary btn-sm" routerLink="/tasks/new"><i class="bi bi-plus-lg ms-1"></i>تعریف تسک</a>}</div></div>
+<div class="filter-box">
+  <div class="row g-2 align-items-end">
+    <div class="col-lg-4"><label>جستجو (کلید، عنوان، موضوع، شرح)</label><input class="form-control form-control-sm" [(ngModel)]="f.q" (keyup.enter)="apply()" placeholder="مثلاً: پرداخت درگاه"></div>
+    <div class="col-lg-2 col-6"><label>وضعیت</label><select class="form-select form-select-sm" [(ngModel)]="f.status"><option value="">همه</option>@for (s of meta.list('task_statuses'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
+    <div class="col-lg-2 col-6"><label>اولویت</label><select class="form-select form-select-sm" [(ngModel)]="f.priority"><option value="">همه</option>@for (s of meta.list('priorities'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
+    <div class="col-lg-2 col-6"><label>نوع</label><select class="form-select form-select-sm" [(ngModel)]="f.type"><option value="">همه</option>@for (s of meta.list('task_types'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
+    <div class="col-lg-2 col-6"><label>وضعیت زمانی</label><select class="form-select form-select-sm" [(ngModel)]="f.state"><option value="">همه</option><option value="open">باز</option><option value="overdue">معوق</option><option value="soon">ددلاین ۳ روز آینده</option><option value="unassigned">بدون مسئول</option></select></div>
+  </div>
+  @if (more) {<div class="row g-2 align-items-end mt-1">
+    <div class="col-lg-3 col-6"><label>پروژه</label><select class="form-select form-select-sm" [(ngModel)]="f.project"><option value="">همه</option>@for (p of projects(); track p.id) {<option [value]="p.id">{{ p.name }}</option>}</select></div>
+    @if (!auth.is('customer')) {<div class="col-lg-3 col-6"><label>مسئول</label><select class="form-select form-select-sm" [(ngModel)]="f.assignee"><option value="">همه</option>@for (p of people(); track p.id) {<option [value]="p.id">{{ p.name }}</option>}</select></div>}
+    <div class="col-lg-2 col-6"><label>موضوع</label><input class="form-control form-control-sm" [(ngModel)]="f.category" list="cats"><datalist id="cats">@for (c of cats(); track c.name) {<option [value]="c.name"></option>}</datalist></div>
+    <div class="col-lg-2 col-6"><label>سطح</label><select class="form-select form-select-sm" [(ngModel)]="f.level"><option value="">همه</option><option value="top">فقط تسک اصلی</option><option value="sub">فقط زیرتسک</option></select></div>
+    <div class="col-lg-2 col-6"><label>مرتب‌سازی</label><select class="form-select form-select-sm" [(ngModel)]="f.sort"><option value="">جدیدترین</option><option value="due">ددلاین</option><option value="priority">اولویت</option><option value="updated">آخرین تغییر</option></select></div>
+    <div class="col-lg-3 col-6"><label>ایجاد از</label><app-jdate [small]="true" [(ngModel)]="f.from" /></div>
+    <div class="col-lg-3 col-6"><label>ایجاد تا</label><app-jdate [small]="true" [(ngModel)]="f.to" /></div>
+    <div class="col-lg-3 col-6"><label>ددلاین از</label><app-jdate [small]="true" [(ngModel)]="f.due_from" /></div>
+    <div class="col-lg-3 col-6"><label>ددلاین تا</label><app-jdate [small]="true" [(ngModel)]="f.due_to" /></div>
+  </div>}
+  <div class="d-flex gap-2 mt-2">
+    <button class="btn btn-sm btn-primary" (click)="apply()"><i class="bi bi-funnel ms-1"></i>اعمال</button>
+    <button class="btn btn-sm btn-light" (click)="reset()">پاک کردن</button>
+    <button class="btn btn-sm btn-link" (click)="more = !more">{{ more ? 'فیلترهای کمتر' : 'فیلترهای بیشتر' }}</button>
+    <div class="btn-group btn-group-sm me-auto">
+      <button class="btn" [class.btn-secondary]="f.mine === 'inbox'" [class.btn-outline-secondary]="f.mine !== 'inbox'" (click)="f.mine = f.mine === 'inbox' ? '' : 'inbox'; apply()">کارتابل من</button>
+      <button class="btn" [class.btn-secondary]="f.mine === 'created'" [class.btn-outline-secondary]="f.mine !== 'created'" (click)="f.mine = f.mine === 'created' ? '' : 'created'; apply()">ثبت‌شده توسط من</button>
+    </div>
+  </div>
+</div>
+<div class="card">
+  <app-task-table [tasks]="data()?.results || []" [cols]="['project', 'assignee', 'holder']" empty="تسکی با این فیلترها پیدا نشد."
+    [purgeable]="auth.is('super_admin')" (purge)="purge($event)" />
+  <app-pager [page]="data()?.page" [pages]="data()?.pages" [count]="data()?.count" (go)="go($event)" />
+</div>`,
+})
+export class TaskList implements OnInit {
+  private api = inject(ApiService); private route = inject(ActivatedRoute); private router = inject(Router); private toast = inject(ToastService);
+  auth = inject(AuthService); meta = inject(MetaService);
+  data = signal<any>(null); projects = signal<any[]>([]); people = signal<any[]>([]); cats = signal<any[]>([]);
+  keys = ['q', 'status', 'priority', 'type', 'state', 'project', 'assignee', 'category', 'level', 'sort', 'from', 'to', 'due_from', 'due_to', 'mine', 'holder', 'unit'];
+  f: any = {}; page = 1; more = false;
+  params = signal<any>({});
+  title = () => this.f.mine === 'inbox' ? 'کارتابل تسک‌های من' : 'جستجوی پیشرفته تسک‌ها';
+
+  ngOnInit() {
+    this.meta.load();
+    this.api.get('projects').subscribe(p => this.projects.set(p));
+    if (!this.auth.is('customer')) this.api.get('people', { role: ['developer', 'support', 'supervisor', 'project_manager'] }).subscribe(p => this.people.set(p));
+    this.api.get('tasks/categories').subscribe(c => this.cats.set(c));
+    this.route.queryParamMap.subscribe(qp => {
+      this.f = {}; this.keys.forEach(k => (this.f[k] = qp.get(k) || ''));
+      this.page = +(qp.get('page') || 1);
+      this.more = ['project', 'assignee', 'category', 'level', 'from', 'to', 'due_from', 'due_to'].some(k => this.f[k]);
+      this.load();
+    });
+  }
+  load() {
+    const p: any = {}; this.keys.forEach(k => this.f[k] && (p[k] = this.f[k]));
+    this.params.set(p);
+    this.api.get('tasks', { ...p, page: this.page }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) });
+  }
+  apply() { const p: any = {}; this.keys.forEach(k => this.f[k] && (p[k] = this.f[k])); this.router.navigate(['/tasks'], { queryParams: p }); }
+  reset() { this.router.navigate(['/tasks']); }
+  go(n: number) { this.router.navigate(['/tasks'], { queryParams: { ...this.params(), page: n } }); }
+  /** super-admin only: erase a task, its subtasks and every uploaded file */
+  purge(t: any) {
+    if (!confirm(`تسک «${t.title}» با همه زیرتسک‌ها و فایل‌های پیوستش برای همیشه حذف شود؟ این کار برگشت‌پذیر نیست.`)) return;
+    this.api.delete(`tasks/${t.key}`).subscribe({
+      next: (r: any) => { this.toast.ok(r?.detail || 'تسک تخلیه شد.'); this.load(); },
+      error: e => this.toast.error(e, 'تخلیه تسک انجام نشد.'),
+    });
+  }
+}
+
+// ---------------------------------------------------------------- create / edit / subtask
+@Component({
+  selector: 'app-task-form', imports: [FormsModule, RouterLink, JDateInput, FieldError, Stars, FaPipe],
+  template: `
+<div class="page-head"><div><h1>{{ heading }}</h1>
+  @if (parentKey) {<div class="sub">زیرتسکِ <a [routerLink]="['/tasks', parentKey]" class="mono">{{ parentKey }}</a></div>}
+  @if (auth.is('customer') && !parentKey && !key) {<div class="sub">درخواست شما برای ناظر سازمان ارسال می‌شود تا به بخش مربوط ارجاع شود.</div>}</div></div>
+<div class="card" style="max-width:900px"><div class="card-body">
+<form (ngSubmit)="save()" class="row g-3">
+  @if (err) {<div class="col-12"><div class="alert alert-danger py-2 small mb-0">{{ err }}</div></div>}
+  <div class="col-12"><label class="form-label">عنوان</label><input class="form-control" name="title" [(ngModel)]="m.title" [disabled]="key && !canEdit"><app-ferr [errors]="errors" name="title" /></div>
+  @if (!parentKey && !key) {<div class="col-md-6"><label class="form-label">پروژه {{ auth.is('super_admin') ? '' : '(اختیاری)' }}</label>
+    <select class="form-select" name="project" [(ngModel)]="m.project_id"><option [ngValue]="0">بدون پروژه</option>@for (p of projects; track p.id) {<option [ngValue]="p.id">{{ p.name }}</option>}</select><app-ferr [errors]="errors" name="project_id" /></div>}
+  <div class="col-md-3 col-6"><label class="form-label">نوع</label><select class="form-select" name="type" [(ngModel)]="m.type" [disabled]="key && !canEdit">@for (s of meta.list('task_types'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
+  <div class="col-md-3 col-6"><label class="form-label">اولویت</label><select class="form-select" name="priority" [(ngModel)]="m.priority" [disabled]="key && !canEdit">@for (s of meta.list('priorities'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
+  <div class="col-md-3 col-6"><label class="form-label">امتیاز تسک (ستاره طلایی)</label>
+    <app-stars [value]="m.rating || 0" [editable]="!key || canEdit" (pick)="m.rating = $event" />
+    @if (m.rating) {<button type="button" class="btn btn-sm btn-link p-0 small" (click)="m.rating = 0">پاک کردن امتیاز</button>}
+  </div>
+  <div class="col-md-4"><label class="form-label">موضوع (برای جستجو و ایجنت)</label><input class="form-control" name="category" [(ngModel)]="m.category" list="cats2" placeholder="مثلاً: پرداخت، ورود، گزارش" [disabled]="key && !canEdit">
+    <datalist id="cats2">@for (c of cats; track c.name) {<option [value]="c.name"></option>}</datalist></div>
+  @if (!auth.is('customer')) {
+    <div class="col-md-4"><label class="form-label">ددلاین</label><app-jdate name="due" [(ngModel)]="m.due_date" [disabled]="key && !canEdit" /><app-ferr [errors]="errors" name="due_date" /></div>
+    <div class="col-md-4"><label class="form-label">تخمین (ساعت)</label><input type="number" min="0" step="0.5" class="form-control" name="est" [(ngModel)]="m.estimate_hours" [disabled]="key && !canEdit"></div>
+  }
+  @if (auth.can('tasks_manage') && (people.length)) {<div class="col-md-6"><label class="form-label">مسئول انجام</label>
+    <select class="form-select" name="assignee" [(ngModel)]="m.assignee_id"><option [ngValue]="0">— بعداً ارجاع می‌شود —</option>@for (p of people; track p.id) {<option [ngValue]="p.id">{{ p.name }} · {{ p.role_label }}</option>}</select><app-ferr [errors]="errors" name="assignee_id" /></div>}
+  @if (!key && !auth.can('tasks_manage') && !parentKey && referTargets.length) {<div class="col-md-6"><label class="form-label">ارجاع به</label>
+    <select class="form-select" name="refer" [(ngModel)]="m.refer_to_id"><option [ngValue]="0">ناظر پیش‌فرض سازمان</option>@for (p of referTargets; track p.id) {<option [ngValue]="p.id">{{ p.name }} · {{ p.role_label }}</option>}</select></div>}
+  <div class="col-12"><label class="form-label">شرح</label><textarea class="form-control" rows="6" name="desc" [(ngModel)]="m.description" [disabled]="key && !canEdit" placeholder="شرح کامل، مراحل بازتولید خطا، انتظار…"></textarea></div>
+  @if (!key && !parentKey) {
+  <div class="col-12">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <label class="form-label mb-0">زیرتسک‌ها <span class="text-muted small">(اختیاری — هر تعداد که لازم است)</span></label>
+      <button class="btn btn-sm btn-outline-primary" type="button" (click)="addSub()"><i class="bi bi-plus-lg ms-1"></i>افزودن زیرتسک</button>
+    </div>
+    @for (s of m.subtasks; track $index) {
+      <div class="border rounded p-2 mb-2">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">{{ $index + 1 | fa }}</span>
+          <input class="form-control" [name]="'sub' + $index" [(ngModel)]="m.subtasks[$index]" placeholder="عنوان زیرتسک، مثلاً: طراحی فرم ورود">
+          <button class="btn btn-outline-danger" type="button" (click)="removeSub($index)" title="حذف"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <textarea class="form-control form-control-sm mt-2" rows="2" [name]="'subdesc' + $index" [(ngModel)]="subDescs[$index]"
+          placeholder="توضیحات زیرتسک — این توضیح در صفحه خودِ زیرتسک هم دیده می‌شود"></textarea>
+      </div>
+    } @empty {
+      <div class="small text-muted">می‌توانید کار را به چند زیرتسک بشکنید؛ همه نقش‌ها امکان تعریف زیرتسک دارند.</div>
+    }
+  </div>}
+  <div class="col-12 d-flex gap-2"><button class="btn btn-primary" [disabled]="busy">{{ key ? 'ذخیره تغییرات' : (auth.is('customer') ? 'ثبت و ارسال به ناظر' : 'ثبت تسک') }}</button>
+    <a class="btn btn-light" [routerLink]="key ? ['/tasks', key] : (parentKey ? ['/tasks', parentKey] : ['/tasks'])">انصراف</a></div>
+</form></div></div>`,
+})
+export class TaskForm implements OnInit {
+  @Input() key = '';
+  private api = inject(ApiService); private route = inject(ActivatedRoute); private router = inject(Router); private toast = inject(ToastService);
+  auth = inject(AuthService); meta = inject(MetaService);
+  m: any = { title: '', type: 'task', priority: 'medium', rating: 0, category: '', project_id: 0, assignee_id: 0, refer_to_id: 0, due_date: '', estimate_hours: null, description: '', ticket_id: 0, subtasks: [''] };
+  projects: any[] = []; people: any[] = []; cats: any[] = []; referTargets: any[] = [];
+  parentKey = ''; errors: any = null; err = ''; busy = false; canEdit = true; heading = 'تعریف تسک';
+
+  subDescs: string[] = [];
+  addSub() { if (this.m.subtasks.length < 30) { this.m.subtasks.push(''); this.subDescs.push(''); } }
+  removeSub(i: number) { this.m.subtasks.splice(i, 1); this.subDescs.splice(i, 1); if (!this.m.subtasks.length) { this.m.subtasks.push(''); this.subDescs.push(''); } }
+
+  ngOnInit() {
+    this.meta.load();
+    const qp = this.route.snapshot.queryParamMap;
+    this.parentKey = qp.get('parent') || '';
+    this.m.project_id = +(qp.get('project') || 0);
+    this.m.ticket_id = +(qp.get('ticket') || 0);
+    if (qp.get('title')) this.m.title = qp.get('title');
+    if (qp.get('category')) this.m.category = qp.get('category');
+    this.heading = this.key ? 'ویرایش تسک ' + this.key : this.parentKey ? 'افزودن زیرتسک' : this.auth.is('customer') ? 'ثبت درخواست / تسک برای سازمان' : 'تعریف تسک';
+    this.api.get('projects').subscribe(p => this.projects = p.filter((x: any) => x.status === 'active'));
+    this.api.get('tasks/categories').subscribe(c => this.cats = c);
+    if (this.auth.can('tasks_manage')) this.api.get('people', { role: ['developer', 'support', 'supervisor', 'project_manager'] }).subscribe(p => this.people = p);
+    if (this.auth.is('customer')) this.api.get('people', { role: 'supervisor' }).subscribe(p => this.referTargets = p);
+    if (this.auth.is('support')) this.api.get('people', { role: ['supervisor', 'project_manager'] }).subscribe(p => this.referTargets = p);
+    if (this.key) this.api.get(`tasks/${this.key}`).subscribe((d: any) => {
+      const t = d.task; this.canEdit = d.actions.edit;
+      this.m = { ...this.m, title: t.title, type: t.type, priority: t.priority, rating: t.rating || 0, category: t.category, due_date: t.due_date || '', estimate_hours: t.estimate_hours,
+        description: t.description, assignee_id: t.assignee_id || 0 };
+    });
+  }
+  save() {
+    this.busy = true; this.errors = null; this.err = '';
+    const body: any = { ...this.m, parent_key: this.parentKey };
+    body.subtasks = (this.m.subtasks || []).map((s: string) => (s || '').trim()).filter((s: string) => !!s);
+    // each subtask title travels with its own description
+    body.subtask_details = (this.m.subtasks || [])
+      .map((t: string, i: number) => ({ title: (t || '').trim(), description: (this.subDescs[i] || '').trim() }))
+      .filter((x: any) => !!x.title);
+    if (this.key) delete body.subtasks;
+    const req = this.key ? this.api.patch(`tasks/${this.key}`, body) : this.api.post('tasks', body);
+    req.subscribe({
+      next: (r: any) => { this.toast.ok(this.key ? 'تغییرات ذخیره شد.' : `تسک ${r.key} ثبت شد.`); this.router.navigate(['/tasks', this.key || r.key]); },
+      error: e => { this.busy = false; this.errors = e.error?.errors; this.err = e.error?.detail || 'ذخیره انجام نشد.'; },
+    });
+  }
+}
+
+// ---------------------------------------------------------------- detail
+@Component({
+  selector: 'app-task-detail', imports: [FormsModule, RouterLink, Badge, Due, TaskTable, Loading, Modal, AgentPanel, Stars, FaPipe],
+  templateUrl: './task-detail.html',
+})
+export class TaskDetail implements OnInit {
+  @Input() key = '';
+  private api = inject(ApiService); private router = inject(Router); private toast = inject(ToastService);
+  private http = inject(HttpClient);
+  auth = inject(AuthService); meta = inject(MetaService);
+  d = signal<any>(null);
+  comment = ''; internal = false; resolution = ''; spent: number | null = null;
+  attachBusy = false; resolveBusy = false;
+  openingAttachId = signal<number | string | null>(null);
+  @ViewChild('attachInput') attachInput?: ElementRef<HTMLInputElement>;
+  @ViewChild('resolveInput') resolveInput?: ElementRef<HTMLInputElement>;
+  referOpen = signal(false); targets = signal<any>({ people: [], units: [] }); ref: any = { to_user: 0, to_unit: 0, note: '' };
+  closeOpen = false; closeStatus = 'done'; busy = false;
+  referToMe: any = null;
+  pickQ = ''; showPick = false; selPerson: any = null;
+
+  subDescriptions = computed(() => (this.d()?.subtasks || [])
+    .filter((x: any) => x.sub_description)
+    .map((x: any) => ({ key: x.key, title: x.title, description: x.sub_description })));
+
+  ngOnInit() { this.meta.load(); this.load(); }
+  ngOnChanges() { if (this.d()) this.load(); }
+  load() {
+    this.api.get(`tasks/${this.key}`).subscribe({
+      next: (r: any) => {
+        this.d.set(r); this.resolution = r.task.resolution || ''; this.spent = r.task.spent_hours;
+        const me = this.auth.user()?.id;
+        this.referToMe = [...(r.referrals || [])].reverse().find((x: any) => x.to_user_id === me) || null;
+      },
+      error: e => { this.toast.error(e); if (e.status === 404) this.router.navigate(['/tasks']); },
+    });
+  }
+  setStatus(s: string) {
+    if (s === 'done' && !this.resolution.trim()) { this.closeStatus = s; this.closeOpen = true; return; }
+    this.busy = true;
+    this.api.post(`tasks/${this.key}/status`, { status: s, resolution: s === 'done' ? this.resolution : '' }).subscribe({
+      next: () => { this.busy = false; this.closeOpen = false; this.toast.ok('وضعیت به‌روز شد.'); this.load(); },
+      error: e => { this.busy = false; this.toast.error(e); },
+    });
+  }
+  pickAttach() { this.attachInput?.nativeElement.click(); }
+  pickResolveFile() { this.resolveInput?.nativeElement.click(); }
+  openAttach(f: any) {
+    const taskKey = this.d()?.task?.key || this.key;
+    if (!taskKey || !f?.id || this.openingAttachId() === f.id) return;
+    this.openingAttachId.set(f.id);
+    this.http.get(`/api/tasks/${taskKey}/attachments/${f.id}`, { responseType: 'blob' }).subscribe({
+      next: (blob: Blob) => {
+        this.openingAttachId.set(null);
+        const objectUrl = URL.createObjectURL(blob);
+        const win = window.open(objectUrl, '_blank');
+        if (!win) {
+          const link = document.createElement('a');
+          link.href = objectUrl;
+          link.download = f.filename || 'attachment';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+        }
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 15000);
+      },
+      error: (err: any) => {
+        this.openingAttachId.set(null);
+        this.toast.error(err, 'باز کردن فایل انجام نشد.');
+      },
+    });
+  }
+  uploadAttach(e: Event) {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (!f) return;
+    this.attachBusy = true;
+    const fd = new FormData(); fd.append('file', f); fd.append('kind', 'task');
+    this.http.post(`/api/tasks/${this.key}/attachments`, fd).subscribe({
+      next: () => { this.attachBusy = false; this.toast.ok('فایل بارگذاری شد.'); this.load(); },
+      error: (err: any) => { this.attachBusy = false; this.toast.error(err?.error?.detail || 'بارگذاری فایل انجام نشد.'); },
+    });
+  }
+  uploadResolveFile(e: Event) {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (!f) return;
+    this.resolveBusy = true;
+    const fd = new FormData(); fd.append('file', f); fd.append('kind', 'resolution');
+    this.http.post(`/api/tasks/${this.key}/attachments`, fd).subscribe({
+      next: () => { this.resolveBusy = false; this.toast.ok('فایل راه‌حل بارگذاری شد.'); this.load(); },
+      error: (err: any) => { this.resolveBusy = false; this.toast.error(err?.error?.detail || 'بارگذاری فایل انجام نشد.'); },
+    });
+  }
+  removeAttach(f: any) {
+    if (!confirm(`فایل «${f.filename}» حذف شود؟`)) return;
+    this.api.delete(`tasks/${this.key}/attachments/${f.id}`).subscribe({
+      next: () => { this.toast.ok('فایل حذف شد.'); this.load(); },
+      error: e => this.toast.error(e),
+    });
+  }
+  saveResolution() {
+    this.api.patch(`tasks/${this.key}`, { resolution: this.resolution, spent_hours: this.spent }).subscribe({
+      next: () => { this.toast.ok('راه‌حل ذخیره شد؛ با بستن تسک وارد پایگاه دانش ایجنت می‌شود.'); this.load(); }, error: e => this.toast.error(e) });
+  }
+  send() {
+    if (!this.comment.trim()) return;
+    this.api.post(`tasks/${this.key}/comments`, { body: this.comment, internal: this.internal }).subscribe({
+      next: () => { this.comment = ''; this.internal = false; this.load(); }, error: e => this.toast.error(e) });
+  }
+  openRefer() {
+    this.ref = { to_user: 0, to_unit: 0, note: '' };
+    this.pickQ = ''; this.showPick = false; this.selPerson = null;
+    this.api.get(`tasks/${this.key}/refer-targets`).subscribe(t => { this.targets.set(t); this.referOpen.set(true); });
+  }
+  unitStaff() {
+    const u = +this.ref.to_unit || 0;
+    if (!u) return [];
+    return (this.targets().people || []).filter((p: any) => +p.unit_id === u);
+  }
+  unitLabel(id: any) {
+    const u = (this.targets().units || []).find((x: any) => +x.id === +id);
+    return u ? u.name : '';
+  }
+  filteredPeople() {
+    const q = (this.pickQ || '').trim();
+    const all = this.targets().people || [];
+    const u = +this.ref.to_unit || 0;
+    const match = (p: any) => (p.name || '').includes(q) || (p.username || '').includes(q) || (p.unit || '').includes(q);
+    const scoped = u && !this.selPerson ? all.filter((p: any) => +p.unit_id === u) : all;
+    if (!q) return scoped.slice(0, 40);
+    const hits = scoped.filter(match);
+    // typing wins over the unit filter so the search never dead-ends
+    return (hits.length ? hits : all.filter(match)).slice(0, 40);
+  }
+  onPickType() {
+    this.showPick = true;
+    if (this.selPerson && this.pickQ !== this.selPerson.name) { this.selPerson = null; this.ref.to_user = 0; }
+  }
+  choosePerson(p: any) {
+    this.selPerson = p; this.ref.to_user = p.id; this.ref.to_unit = +p.unit_id || 0;
+    this.pickQ = p.name; this.showPick = false;
+  }
+  // choosing a unit clears the person and shows that unit's staff in the picker
+  onUnitChange() {
+    this.selPerson = null; this.ref.to_user = 0; this.pickQ = '';
+    this.showPick = !!+this.ref.to_unit;
+  }
+  clearPerson() { this.selPerson = null; this.ref.to_user = 0; this.pickQ = ''; }
+  doRefer() {
+    if (!this.ref.to_user && this.pickQ.trim()) {
+      const list = this.filteredPeople();
+      if (list.length === 1) this.ref.to_user = list[0].id;
+      else { this.toast.show('فرد گیرنده را از فهرست انتخاب کنید.', 'warning'); return; }
+    }
+    this.api.post(`tasks/${this.key}/refer`, this.ref).subscribe({
+      next: () => { this.referOpen.set(false); this.toast.ok('تسک ارجاع شد.'); this.load(); }, error: e => this.toast.error(e) });
+  }
+  copyKey(k: string) {
+    navigator.clipboard?.writeText(k).then(() => this.toast.ok('شناسه تسک کپی شد.'), () => {});
+  }
+  remove() {
+    // The super admin purges the task together with its subtasks and uploaded files;
+    // for everyone else the server refuses when work is already recorded on it.
+    const purge = this.auth.is('super_admin');
+    const msg = purge
+      ? `تسک «${this.d().task.title}» با همه زیرتسک‌ها و فایل‌های پیوستش برای همیشه حذف شود؟ این کار برگشت‌پذیر نیست.`
+      : 'این تسک حذف شود؟';
+    if (!confirm(msg)) return;
+    this.api.delete(`tasks/${this.key}`).subscribe({
+      next: (r: any) => {
+        this.toast.ok(r?.detail || 'تسک حذف شد.');
+        this.router.navigate(['/tasks']);
+      },
+      error: e => this.toast.error(e, 'حذف تسک انجام نشد.'),
+    });
+  }
+  rate(score: number) {
+    this.api.post('satisfaction', { target_type: 'task', target_id: this.d().task.id, score }).subscribe({ next: (r: any) => this.toast.ok(r.detail), error: e => this.toast.error(e) });
+  }
+}

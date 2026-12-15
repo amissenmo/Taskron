@@ -1,0 +1,64 @@
+# Full stack on one VPS:  docker compose up -d --build
+#   app      Go API + Angular (port 8080, internal)
+#   db       PostgreSQL 16 (data in volume pgdata)
+#   pgadmin  database admin UI  -> https://<domain>/pgadmin  (or http://<server-ip>:5050 when PGADMIN_PORT is set)
+#   caddy    reverse proxy with automatic HTTPS (Let's Encrypt) for DOMAIN
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-crm}
+      POSTGRES_USER: ${DB_USER:-crm}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      TZ: Asia/Tehran
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "work_mem=16MB", "-c", "max_connections=100", "-c", "timezone=Asia/Tehran"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-crm} -d ${DB_NAME:-crm}"]
+      interval: 5s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${DB_USER:-crm}:${DB_PASSWORD}@db:5432/${DB_NAME:-crm}?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+    # first run only, to load demo data:  docker compose run --rm app -seed
+    expose: ["8080"]
+
+  pgadmin:
+    image: dpage/pgadmin4:8
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:?set PGADMIN_EMAIL in .env}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:?set PGADMIN_PASSWORD in .env}
+      SCRIPT_NAME: /pgadmin
+      PGADMIN_CONFIG_SERVER_MODE: "True"
+    volumes:
+      - pgadmin:/var/lib/pgadmin
+      - ./deploy/pgadmin-servers.json:/pgadmin4/servers.json:ro
+    depends_on: [db]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [app, pgadmin]
+
+volumes:
+  pgdata:
+  pgadmin:
+  caddy_data:
+  caddy_config:

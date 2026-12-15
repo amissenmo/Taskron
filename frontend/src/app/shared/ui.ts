@@ -1,0 +1,105 @@
+import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { ApiService, Params } from '../core/api.service';
+import { ToastService } from '../core/toast.service';
+import { FaPipe } from './pipes';
+
+@Component({ selector: 'app-badge', template: `<span class="badge-st st-{{ value }}">{{ label || value }}</span>` })
+export class Badge { @Input() value = ''; @Input() label: string | null = ''; }
+
+@Component({
+  selector: 'app-due', imports: [FaPipe],
+  template: `@if (t?.due_date) {<span [class.due-over]="t.is_overdue">{{ t.due_date | fa }}@if (t.is_overdue) {<small> ({{ t.overdue_days | fa }} روز تأخیر)</small>}</span>} @else {<span class="text-muted">—</span>}`,
+})
+export class Due { @Input() t: any; }
+
+@Component({
+  selector: 'app-excel',
+  template: `<button type="button" class="btn btn-excel btn-sm" [disabled]="busy" (click)="go()">
+    @if (busy) {<span class="spinner-border spinner-border-sm ms-1"></span>} @else {<i class="bi bi-file-earmark-excel ms-1"></i>} خروجی اکسل</button>`,
+})
+export class ExcelButton {
+  @Input({ required: true }) path!: string;
+  @Input() params: Params = {};
+  busy = false;
+  private api = inject(ApiService); private toast = inject(ToastService);
+  async go() {
+    this.busy = true;
+    try { await this.api.download(this.path, this.params); this.toast.ok('فایل اکسل آماده شد.'); }
+    catch (e) { this.toast.error(e, 'تهیه فایل اکسل انجام نشد.'); }
+    this.busy = false;
+  }
+}
+
+@Component({
+  selector: 'app-pager', imports: [FaPipe],
+  template: `@if (pages > 1) {<nav class="d-flex justify-content-between align-items-center p-3 border-top small">
+    <span class="text-muted">صفحه {{ page | fa }} از {{ pages | fa }} · {{ count | fa }} مورد</span>
+    <div class="btn-group btn-group-sm">
+      <button class="btn btn-outline-secondary" [disabled]="page <= 1" (click)="go.emit(1)">اول</button>
+      <button class="btn btn-outline-secondary" [disabled]="page <= 1" (click)="go.emit(page - 1)">قبلی</button>
+      <button class="btn btn-outline-secondary" [disabled]="page >= pages" (click)="go.emit(page + 1)">بعدی</button>
+      <button class="btn btn-outline-secondary" [disabled]="page >= pages" (click)="go.emit(pages)">آخر</button>
+    </div></nav>} @else if (count) {<div class="p-2 px-3 border-top small text-muted">{{ count | fa }} مورد</div>}`,
+})
+export class Pager { @Input() page = 1; @Input() pages = 1; @Input() count = 0; @Output() go = new EventEmitter<number>(); }
+
+@Component({
+  selector: 'app-ferr',
+  template: `@for (e of (errors?.[name] || []); track $index) {<div class="text-danger small mt-1">{{ e }}</div>}`,
+})
+export class FieldError { @Input() errors: Record<string, string[]> | null = null; @Input({ required: true }) name!: string; }
+
+@Component({
+  selector: 'app-modal',
+  template: `<div class="modal-back" (click)="close.emit()"></div>
+  <div class="modal-box card" [style.max-width]="width"><div class="card-header d-flex justify-content-between align-items-center"><span>{{ title }}</span>
+  <button type="button" class="btn-close" (click)="close.emit()"></button></div><div class="card-body"><ng-content /></div></div>`,
+})
+export class Modal { @Input() title = ''; @Input() width = '720px'; @Output() close = new EventEmitter<void>(); }
+
+@Component({ selector: 'app-loading', template: `<div class="text-center text-muted py-5"><span class="spinner-border"></span></div>` })
+export class Loading {}
+
+@Component({
+  selector: 'app-stars', imports: [],
+  template: `<span class="stars">@for (i of [1,2,3,4,5]; track i) {<i class="bi" [class.bi-star-fill]="i <= (value || 0)" [class.bi-star]="i > (value || 0)"
+    [class.pick]="editable" (click)="editable && pick.emit(i)"></i>}</span>`,
+})
+export class Stars { @Input() value: number | null = 0; @Input() editable = false; @Output() pick = new EventEmitter<number>(); }
+
+@Component({
+  selector: 'app-task-table', imports: [RouterLink, Badge, Due, Stars, FaPipe],
+  template: `<div class="table-responsive"><table class="table table-hover mb-0"><thead><tr><th>کلید</th><th>عنوان</th>
+  @if (cols.includes('project')) {<th>پروژه</th>} @if (cols.includes('assignee')) {<th>مسئول</th>} @if (cols.includes('holder')) {<th>در دست</th>}
+  <th>وضعیت</th><th>اولویت</th><th>ددلاین</th>@if (purgeable) {<th style="width:44px"></th>}</tr></thead><tbody>
+  @for (t of tasks; track t.id) {
+  <!-- the whole row opens the task; nested links/buttons stop propagation -->
+  <tr class="clickable-row" [routerLink]="['/tasks', t.key]" [attr.title]="'باز کردن ' + t.key">
+    <td class="text-nowrap"><span class="mono">{{ t.key }}</span></td>
+    <td><span class="text-dark">@if (t.parent_id) {<i class="bi bi-arrow-return-left text-muted ms-1" title="زیرتسک"></i>}{{ t.title }}</span>
+      @if (t.subtask_count) {<small class="text-muted me-1">({{ t.subtask_done | fa }}/{{ t.subtask_count | fa }} زیرتسک)</small>}
+      @if (t.rating) {<app-stars class="ms-1" [value]="t.rating" [attr.title]="'امتیاز تسک'"></app-stars>}
+      @if (t.category) {<span class="chip">{{ t.category }}</span>}
+      @if (t.attach_count) {<i class="bi bi-paperclip text-muted ms-1" [attr.title]="t.attach_count + ' فایل پیوست'"></i>}</td>
+    @if (cols.includes('project')) {<td class="small">{{ t.project_name || '—' }}</td>}
+    @if (cols.includes('assignee')) {<td class="small">{{ t.assignee || '—' }}</td>}
+    @if (cols.includes('holder')) {<td class="small">{{ t.holder || '—' }}</td>}
+    <td><app-badge [value]="t.status" [label]="t.status_label" /></td>
+    <td class="small pr-{{ t.priority }}">{{ t.priority_label }}</td>
+    <td class="small text-nowrap"><app-due [t]="t" /></td>
+    @if (purgeable) {<td class="text-nowrap">
+      <button type="button" class="btn btn-sm btn-link text-danger p-0" title="تخلیه کامل تسک و فایل‌ها"
+              (click)="$event.stopPropagation(); $event.preventDefault(); purge.emit(t)"><i class="bi bi-trash3"></i></button>
+    </td>}</tr>
+  } @empty {<tr><td [attr.colspan]="purgeable ? 9 : 8" class="text-center text-muted py-4">{{ empty }}</td></tr>}
+  </tbody></table></div>`,
+})
+export class TaskTable {
+  @Input() tasks: any[] = [];
+  @Input() empty = 'موردی وجود ندارد.';
+  @Input() cols: string[] = ['project', 'assignee'];
+  /** show a per-row purge (trash) button; only the super admin sets this */
+  @Input() purgeable = false;
+  @Output() purge = new EventEmitter<any>();
+}

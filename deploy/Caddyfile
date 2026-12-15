@@ -1,0 +1,20 @@
+# Automatic HTTPS for {$DOMAIN}. For a server without a domain, set DOMAIN=:80 in .env.
+{$DOMAIN} {
+	encode gzip zstd
+	# pgAdmin (restrict by IP in production, e.g. with a remote_ip matcher)
+	handle /pgadmin* {
+		reverse_proxy pgadmin:80 {
+			header_up X-Script-Name /pgadmin
+		}
+	}
+	handle {
+		reverse_proxy app:8080
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	request_body {
+		max_size 10MB
+	}
+}

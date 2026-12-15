@@ -1,0 +1,206 @@
+package app
+
+// File attachments on tasks. A task can carry uploaded files (screenshots,
+// logs, documents) and, once the work is done, files that document the
+// resolution. Files live on disk under the data directory and are referenced
+// by task_attachments.
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+)
+
+const (
+	maxAttachSize = 10 << 20 // 10 MB per file
+	attachDir     = "uploads"
+)
+
+// attachStore returns the directory where uploaded files are kept.
+func (s *Server) attachStore() string {
+	base := os.Getenv("DATA_DIR")
+	if base == "" {
+		base = "./data"
+	}
+	return filepath.Join(base, attachDir)
+}
+
+// safeFileName keeps the original name readable but strips any path or
+// dangerous characters so a stored name can never escape the upload folder.
+func safeFileName(name string) string {
+	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
+	name = strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+			return r
+		case r == '.' || r == '-' || r == '_':
+			return r
+		case r == ' ':
+			return '_'
+		default:
+			return -1
+		}
+	}, name)
+	if name == "" || name == "." || name == ".." {
+		return "file"
+	}
+	return name
+}
+
+// taskUpload stores one uploaded file against a task and returns the record.
+func (s *Server) taskUpload(w http.ResponseWriter, r *http.Request, u *User) error {
+	t, err := s.findTask(r.Context(), u, chi.URLParam(r, "key"))
+	if err != nil {
+		return err
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxAttachSize+(1<<20))
+	if err := r.ParseMultipartForm(maxAttachSize); err != nil {
+		return Bad("فایل خوانده نشد. حداکثر حجم هر فایل ۱۰ مگابایت است.")
+	}
+	file, hdr, err := r.FormFile("file")
+	if err != nil {
+		return Bad("فایلی انتخاب نشده است.")
+	}
+	defer file.Close()
+
+	kind := strings.TrimSpace(r.FormValue("kind"))
+	if kind != "resolution" {
+		kind = "task"
+	}
+	note := strings.TrimSpace(r.FormValue("note"))
+	original := safeFileName(hdr.Filename)
+	ext := strings.ToLower(filepath.Ext(original))
+	stored := fmt.Sprintf("%d_%d%s", t.ID, time.Now().UnixNano(), ext)
+
+	dir := s.attachStore()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	dst := filepath.Join(dir, stored)
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	written, copyErr := io.Copy(out, io.LimitReader(file, maxAttachSize))
+	out.Close()
+	if copyErr != nil {
+		os.Remove(dst)
+		return copyErr
+	}
+	if written == 0 {
+		os.Remove(dst)
+		return Bad("فایل خالی است.")
+	}
+	if written > maxAttachSize {
+		os.Remove(dst)
+		return Bad("حجم فایل بیش از ۱۰ مگابایت است.")
+	}
+
+	ctx := r.Context()
+	var id int64
+	if err := dbQueryRow(ctx, s.DB, `INSERT INTO task_attachments(task_id, uploader_id, filename, stored_name, content_type, size_bytes, kind, note)
+		VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/,?/*$5*/,?/*$6*/,?/*$7*/,?/*$8*/)`,
+		t.ID, u.ID, original, stored, hdr.Header.Get("Content-Type"), written, kind, note).Scan(&id); err != nil {
+		os.Remove(dst)
+		return err
+	}
+	s.audit(r, u, "task", "بارگذاری فایل", "task", t.Key, original)
+	writeJSON(w, 201, H{"id": id, "filename": original, "size": written, "kind": kind})
+	return nil
+}
+
+// taskAttachments lists the files attached to a task.
+func (s *Server) taskAttachments(w http.ResponseWriter, r *http.Request, u *User) error {
+	t, err := s.findTask(r.Context(), u, chi.URLParam(r, "key"))
+	if err != nil {
+		return err
+	}
+	items, _ := s.list(r.Context(), `SELECT a.id, a.filename, a.content_type, a.size_bytes, a.kind, a.note, a.created_at,
+		us.full_name AS uploader
+		FROM task_attachments a LEFT JOIN users us ON us.id=a.uploader_id
+		WHERE a.task_id=?/*$1*/ ORDER BY a.created_at`, t.ID)
+	writeJSON(w, 200, H{"results": items})
+	return nil
+}
+
+// taskAttachmentFile streams an attachment back to the browser.
+func (s *Server) taskAttachmentFile(w http.ResponseWriter, r *http.Request, u *User) error {
+	t, err := s.findTask(r.Context(), u, chi.URLParam(r, "key"))
+	if err != nil {
+		return err
+	}
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	var stored, name, ctype string
+	if err := dbQueryRow(r.Context(), s.DB, `SELECT stored_name, filename, content_type FROM task_attachments WHERE id=?/*$1*/ AND task_id=?/*$2*/`, id, t.ID).Scan(&stored, &name, &ctype); err != nil {
+		return ErrNotFound
+	}
+	path := filepath.Join(s.attachStore(), stored)
+	f, err := os.Open(path)
+	if err != nil {
+		return ErrNotFound
+	}
+	defer f.Close()
+	if ctype == "" {
+		ctype = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Content-Disposition", "inline; filename*=UTF-8''"+urlEscape(name))
+	io.Copy(w, f)
+	return nil
+}
+
+// taskAttachmentDelete removes an attachment and its file.
+func (s *Server) taskAttachmentDelete(w http.ResponseWriter, r *http.Request, u *User) error {
+	t, err := s.findTask(r.Context(), u, chi.URLParam(r, "key"))
+	if err != nil {
+		return err
+	}
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	var stored string
+	var owner *int64
+	if err := dbQueryRow(r.Context(), s.DB, `SELECT stored_name, uploader_id FROM task_attachments WHERE id=?/*$1*/ AND task_id=?/*$2*/`, id, t.ID).Scan(&stored, &owner); err != nil {
+		return ErrNotFound
+	}
+	devSubtask := u.Role == DEV && t.ParentID != nil
+	if !u.Is(Managers...) && !devSubtask && (owner == nil || *owner != u.ID) && (t.AssigneeID == nil || *t.AssigneeID != u.ID) {
+		return ErrForbidden
+	}
+	if _, err := dbExec(r.Context(), s.DB, `DELETE FROM task_attachments WHERE id=?/*$1*/`, id); err != nil {
+		return err
+	}
+	os.Remove(filepath.Join(s.attachStore(), stored))
+	writeJSON(w, 200, H{"ok": true, "detail": "فایل حذف شد."})
+	return nil
+}
+
+func urlEscape(s string) string {
+	var b strings.Builder
+	for _, c := range []byte(s) {
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' {
+			b.WriteByte(c)
+		} else {
+			b.WriteString(fmt.Sprintf("%%%02X", c))
+		}
+	}
+	return b.String()
+}
+
+// attachCount is a small helper for the task list so the UI can show a paperclip.
+func (s *Server) attachCount(ctx context.Context, taskID int64) int {
+	var n int
+	dbQueryRow(ctx, s.DB, `SELECT count(*) FROM task_attachments WHERE task_id=?/*$1*/`, taskID).Scan(&n)
+	return n
+}
