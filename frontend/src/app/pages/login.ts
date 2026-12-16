@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 
 @Component({
@@ -61,14 +61,28 @@ import { AuthService } from '../core/auth.service';
 </div>`,
 })
 export class Login {
-  private auth = inject(AuthService); private router = inject(Router); private route = inject(ActivatedRoute);
+  private auth = inject(AuthService); private route = inject(ActivatedRoute);
   username = ''; password = ''; remember = true; show = false;
   busy = signal(false); error = signal('');
   submit() {
     if (!this.username || !this.password) { this.error.set('نام کاربری و رمز عبور را وارد کنید.'); return; }
     this.busy.set(true); this.error.set('');
     this.auth.login(this.username, this.password, this.remember).subscribe({
-      next: () => { const n = this.route.snapshot.queryParamMap.get('next'); this.router.navigateByUrl(n && n !== '/' ? n : '/dashboard'); },
+      next: () => {
+        const n = this.route.snapshot.queryParamMap.get('next');
+        const requested = n && n !== '/' ? n : '/dashboard';
+        try {
+          const destination = new URL(requested, window.location.origin);
+          const target = destination.origin === window.location.origin
+            ? destination.pathname + destination.search + destination.hash
+            : '/dashboard';
+          window.location.assign(target);
+        } catch (e) {
+          console.error('Post-login redirect failed', e);
+          this.busy.set(false);
+          this.error.set('ورود انجام شد، اما بازکردن صفحهٔ بعدی ناموفق بود.');
+        }
+      },
       error: e => {
         this.busy.set(false);
         // 0 = network unreachable, 502/503/504 = the dev proxy or a gateway could not
