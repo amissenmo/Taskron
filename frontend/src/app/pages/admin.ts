@@ -676,14 +676,17 @@ export class AgentPage {}
   selector: 'app-notifications', imports: [RouterLink, Pager, FaPipe],
   template: `<div class="page-head"><div><h1>اعلان‌ها</h1><div class="sub">{{ (data()?.unread ?? 0) | fa }} خوانده‌نشده</div></div><button class="btn btn-sm btn-outline-primary" (click)="readAll()">علامت همه به‌عنوان خوانده‌شده</button></div>
 <div class="card"><div class="list-group list-group-flush">@for (n of data()?.results; track n.id) {
-  <a class="list-group-item list-group-item-action d-flex justify-content-between" [class.fw-bold]="!n.read_at" [routerLink]="n.link || null" (click)="read(n)"><span>{{ n.text }}</span><small class="text-muted text-nowrap me-3">{{ n.created_at | fa }}</small></a>}
+  <div class="list-group-item d-flex align-items-center gap-2" [class.fw-bold]="!n.read_at">
+    <a class="list-group-item-action d-flex justify-content-between flex-grow-1" [routerLink]="n.link || null" (click)="read(n)"><span>{{ n.text }}</span><small class="text-muted text-nowrap me-3">{{ n.created_at | fa }}</small></a>
+    <button class="btn btn-sm btn-outline-danger" type="button" title="حذف از نمای من" aria-label="حذف اعلان از نمای من" (click)="dismiss(n.id)"><i class="bi bi-trash"></i></button>
+  </div>}
   @empty {<div class="p-4 text-center text-muted">اعلانی نیست.</div>}</div>
 <app-pager [page]="data()?.page" [pages]="data()?.pages" [count]="data()?.count" (go)="load($event)" /></div>`,
 })
 export class Notifications implements OnInit {
-  private api = inject(ApiService); private router = inject(Router); data = signal<any>(null);
+  private api = inject(ApiService); private router = inject(Router); private toast = inject(ToastService); data = signal<any>(null);
   ngOnInit() { this.load(1); }
-  load(p: number) { this.api.get('notifications', { page: p }).subscribe(r => this.data.set(r)); }
+  load(p: number) { this.api.get('notifications', { page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
   read(n: any) {
     if (!n.read_at) {
       const now = new Date().toISOString();
@@ -695,11 +698,17 @@ export class Notifications implements OnInit {
             results: (cur.results || []).map((item: any) => item.id === n.id ? { ...item, read_at: now } : item),
           } : cur);
         },
-        error: () => {},
+        error: e => this.toast.error(e),
       });
     }
   }
-  readAll() { this.api.post('notifications/read', {}).subscribe(() => this.load(this.data()?.page || 1)); }
+  readAll() { this.api.post('notifications/read', {}).subscribe({ next: () => this.load(this.data()?.page || 1), error: e => this.toast.error(e) }); }
+  dismiss(id: number) {
+    this.api.delete(`my-messages/notification/${id}`).subscribe({
+      next: () => { this.toast.ok('اعلان فقط از نمای شما حذف شد.'); this.load(this.data()?.page || 1); },
+      error: e => this.toast.error(e),
+    });
+  }
 }
 
 @Component({

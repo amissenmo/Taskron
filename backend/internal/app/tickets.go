@@ -121,11 +121,12 @@ func (s *Server) ticketGet(w http.ResponseWriter, r *http.Request, u *User) erro
 	if err != nil {
 		return err
 	}
-	mq := `SELECT m.id, m.body, m.internal, m.created_at, u.full_name AS author, u.role AS author_role FROM ticket_messages m LEFT JOIN users u ON u.id=m.author_id WHERE m.ticket_id=?/*$1*/`
+	mq := `SELECT m.id, m.body, m.internal, m.created_at, u.full_name AS author, u.role AS author_role FROM ticket_messages m LEFT JOIN users u ON u.id=m.author_id WHERE m.ticket_id=?/*$1*/
+		AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$2*/ AND d.kind='ticket_message' AND d.message_id=m.id)`
 	if u.Role == CUS {
 		mq += " AND NOT m.internal"
 	}
-	msgs, _ := s.list(r.Context(), mq+" ORDER BY m.created_at", id)
+	msgs, _ := s.list(r.Context(), mq+" ORDER BY m.created_at", id, u.ID)
 	for _, x := range msgs {
 		x["author_role"] = RoleLabels[fmt.Sprint(x["author_role"])]
 	}
@@ -361,6 +362,7 @@ func (s *Server) mailList(w http.ResponseWriter, r *http.Request, u *User) error
 	default:
 		wh.Add("m.to_id=? AND NOT m.archived_by_recipient", u.ID)
 	}
+	wh.Add("NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=? AND d.kind='mail' AND d.message_id=m.id)", u.ID)
 	if v := NormalizeFA(q(r, "q")); v != "" {
 		wh.Add("(lower(m.subject) LIKE ? OR lower(m.body) LIKE ?)", "%"+v+"%", "%"+v+"%")
 	}
@@ -370,7 +372,8 @@ func (s *Server) mailList(w http.ResponseWriter, r *http.Request, u *User) error
 		return err
 	}
 	var unread int
-	dbQueryRow(r.Context(), s.DB, `SELECT count(*) FROM mails WHERE to_id=?/*$1*/ AND read_at IS NULL AND NOT archived_by_recipient`, u.ID).Scan(&unread)
+	dbQueryRow(r.Context(), s.DB, `SELECT count(*) FROM mails m WHERE m.to_id=?/*$1*/ AND m.read_at IS NULL AND NOT m.archived_by_recipient
+		AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='mail' AND d.message_id=m.id)`, u.ID).Scan(&unread)
 	res["unread"] = unread
 	writeJSON(w, 200, res)
 	return nil
@@ -383,7 +386,8 @@ func (s *Server) mailGet(w http.ResponseWriter, r *http.Request, u *User) error 
 	}
 	m, err := s.one(r.Context(), `SELECT m.id, m.subject, m.body, m.read_at, m.created_at, m.ticket_id, m.parent_id, m.from_id, m.to_id,
 		f.full_name AS from_name, f.role AS from_role, t.full_name AS to_name FROM mails m LEFT JOIN users f ON f.id=m.from_id LEFT JOIN users t ON t.id=m.to_id
-		WHERE m.id=?/*$1*/ AND (m.from_id=?/*$2*/ OR m.to_id=?/*$2*/)`, id, u.ID)
+		WHERE m.id=?/*$1*/ AND (m.from_id=?/*$2*/ OR m.to_id=?/*$2*/)
+		AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$2*/ AND d.kind='mail' AND d.message_id=m.id)`, id, u.ID)
 	if err != nil {
 		return err
 	}
@@ -392,7 +396,9 @@ func (s *Server) mailGet(w http.ResponseWriter, r *http.Request, u *User) error 
 	}
 	m["from_role"] = RoleLabels[fmt.Sprint(m["from_role"])]
 	thread, _ := s.list(r.Context(), `SELECT m.id, m.subject, m.body, m.created_at, f.full_name AS from_name FROM mails m LEFT JOIN users f ON f.id=m.from_id
-		WHERE (m.parent_id=?/*$1*/ OR m.id=?/*$2*/) AND m.id<>?/*$1*/ AND (m.from_id=?/*$3*/ OR m.to_id=?/*$3*/) ORDER BY m.created_at`, id, m["parent_id"], u.ID)
+		WHERE (m.parent_id=?/*$1*/ OR m.id=?/*$2*/) AND m.id<>?/*$1*/ AND (m.from_id=?/*$3*/ OR m.to_id=?/*$3*/)
+		AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$3*/ AND d.kind='mail' AND d.message_id=m.id)
+		ORDER BY m.created_at`, id, m["parent_id"], u.ID)
 	writeJSON(w, 200, H{"mail": m, "thread": thread})
 	return nil
 }

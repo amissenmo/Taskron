@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -258,11 +259,12 @@ func (s *Server) taskGet(w http.ResponseWriter, r *http.Request, u *User) error 
 		x["from_role"] = RoleLabels[fmt.Sprint(x["from_role"])]
 		x["to_role"] = RoleLabels[fmt.Sprint(x["to_role"])]
 	}
-	cq := `SELECT c.id, c.body, c.internal, c.created_at, u.full_name AS author, u.role AS author_role FROM task_comments c LEFT JOIN users u ON u.id=c.author_id WHERE c.task_id=?/*$1*/`
+	cq := `SELECT c.id, c.body, c.internal, c.created_at, u.full_name AS author, u.role AS author_role FROM task_comments c LEFT JOIN users u ON u.id=c.author_id WHERE c.task_id=?/*$1*/
+		AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$2*/ AND d.kind='task_comment' AND d.message_id=c.id)`
 	if u.Role == CUS {
 		cq += " AND NOT c.internal"
 	}
-	comments, _ := s.list(ctx, cq+" ORDER BY c.created_at", t.ID)
+	comments, _ := s.list(ctx, cq+" ORDER BY c.created_at", t.ID, u.ID)
 	for _, x := range comments {
 		x["author_role"] = RoleLabels[fmt.Sprint(x["author_role"])]
 	}
@@ -962,6 +964,79 @@ func (s *Server) taskComment(w http.ResponseWriter, r *http.Request, u *User) er
 		}
 	}
 	writeJSON(w, 201, H{"ok": true})
+	return nil
+}
+
+func (s *Server) dismissUserMessage(w http.ResponseWriter, r *http.Request, u *User) error {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	kind := chi.URLParam(r, "kind")
+	switch kind {
+	case "notification":
+		var exists int64
+		err := dbQueryRow(ctx, s.DB, `SELECT id FROM notifications WHERE id=?/*$1*/ AND user_id=?/*$2*/`, id, u.ID).Scan(&exists)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+	case "mail":
+		var exists int64
+		err := dbQueryRow(ctx, s.DB, `SELECT id FROM mails WHERE id=?/*$1*/ AND (from_id=?/*$2*/ OR to_id=?/*$2*/)`, id, u.ID).Scan(&exists)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+	case "task_comment":
+		task, err := s.one(ctx, `SELECT t.key FROM task_comments c JOIN tasks t ON t.id=c.task_id WHERE c.id=?/*$1*/`, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := s.findTask(ctx, u, fmt.Sprint(task["key"])); err != nil {
+			return err
+		}
+	case "ticket_message":
+		var ticketID int64
+		err := dbQueryRow(ctx, s.DB, `SELECT ticket_id FROM ticket_messages WHERE id=?/*$1*/`, id).Scan(&ticketID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := s.findTicket(ctx, u, ticketID); err != nil {
+			return err
+		}
+	case "followup_note":
+		var orgID int64
+		var creatorID, assignedID *int64
+		err := dbQueryRow(ctx, s.DB, `SELECT f.org_id, f.created_by, f.assigned_to FROM followup_notes n
+			JOIN followups f ON f.id=n.followup_id WHERE n.id=?/*$1*/`, id).Scan(&orgID, &creatorID, &assignedID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if !u.Is(SA) && (orgID != u.OrgID || (!is(creatorID, u.ID) && !is(assignedID, u.ID))) {
+			return ErrForbidden
+		}
+	default:
+		return ErrNotFound
+	}
+	if _, err := dbExec(ctx, s.DB, `INSERT IGNORE INTO user_message_dismissals(user_id, kind, message_id) VALUES (?/*$1*/,?/*$2*/,?/*$3*/)`, u.ID, kind, id); err != nil {
+		return err
+	}
+	writeJSON(w, 200, H{"ok": true})
 	return nil
 }
 

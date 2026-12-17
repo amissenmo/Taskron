@@ -30,7 +30,7 @@ import { Badge, ExcelButton, FieldError, Loading, Modal, Pager, Stars } from '..
     </div>}</div>
 </div>
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0"><thead><tr><th>شماره</th><th>موضوع</th>@if (!auth.is('customer')) {<th>مشتری</th>}<th>کارشناس</th><th>وضعیت</th><th>اولویت</th><th>تسک</th><th>رضایت</th><th>ایجاد</th></tr></thead><tbody>
-  @for (k of data()?.results; track k.id) {<tr>
+  @for (k of data()?.results; track k.id) {<tr class="clickable-row" role="link" tabindex="0" [attr.aria-label]="'باز کردن تیکت ' + k.number" (click)="openTicket(k, $event)" (keydown.enter)="openTicket(k, $event)" (keydown.space)="$event.preventDefault(); openTicket(k, $event)">
     <td class="text-nowrap"><a class="mono" [routerLink]="['/tickets', k.id]">{{ k.number }}</a></td>
     <td><a class="text-dark" [routerLink]="['/tickets', k.id]">{{ k.subject }}</a>@if (k.category) {<span class="chip">{{ k.category }}</span>}</td>
     @if (!auth.is('customer')) {<td class="small">{{ k.customer }}<br><span class="text-muted">{{ k.company }}</span></td>}
@@ -42,13 +42,18 @@ import { Badge, ExcelButton, FieldError, Loading, Modal, Pager, Stars } from '..
 <app-pager [page]="data()?.page" [pages]="data()?.pages" [count]="data()?.count" (go)="load($event)" /></div>`,
 })
 export class Tickets implements OnInit {
-  private api = inject(ApiService); private toast = inject(ToastService); private route = inject(ActivatedRoute);
+  private api = inject(ApiService); private toast = inject(ToastService); private route = inject(ActivatedRoute); private router = inject(Router);
   auth = inject(AuthService); meta = inject(MetaService);
   data = signal<any>(null); f: any = { q: '', status: '', priority: '', box: '', from: '', to: '' };
   boxes = [{ v: '', l: 'همه' }, { v: 'open', l: 'باز' }, { v: 'unassigned', l: 'بدون کارشناس' }, { v: 'mine', l: 'تیکت‌های من' }];
   get canCreate() { return !!this.auth.user(); }
   ngOnInit() { this.meta.load(); this.f.box = this.route.snapshot.queryParamMap.get('box') || ''; this.load(1); }
   load(p: number) { this.api.get('tickets', { ...this.f, page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
+  openTicket(ticket: any, event: Event) {
+    const target = event.target as HTMLElement;
+    if (target.closest('a,button')) return;
+    this.router.navigate(['/tickets', ticket.id]);
+  }
 }
 
 @Component({
@@ -103,7 +108,11 @@ export class TicketNew implements OnInit {
   <div class="col-lg-8">
     <div class="card mb-4"><div class="card-header d-flex justify-content-between"><span>{{ k.customer }} <small class="text-muted">{{ k.company }}</small></span><small class="text-muted">{{ k.created_at | fa }}</small></div><div class="card-body desc">{{ k.body }}</div></div>
     @for (m of d.messages; track m.id) {
-      <div class="msg" [class.mine]="m.author_role === 'کاربر مشتری'" [class.internal]="m.internal"><div class="d-flex justify-content-between small"><b>{{ m.author }} <span class="text-muted fw-normal">· {{ m.author_role }}</span>@if (m.internal) {<span class="badge bg-warning text-dark me-1">داخلی</span>}</b><span class="text-muted">{{ m.created_at | fa }}</span></div><div class="mt-1 desc">{{ m.body }}</div></div>
+      <div class="msg" [class.mine]="m.author_role === 'کاربر مشتری'" [class.internal]="m.internal">
+        <div class="d-flex justify-content-between align-items-start small"><b>{{ m.author }} <span class="text-muted fw-normal">· {{ m.author_role }}</span>@if (m.internal) {<span class="badge bg-warning text-dark me-1">داخلی</span>}</b>
+          <div class="d-flex align-items-center gap-2"><span class="text-muted">{{ m.created_at | fa }}</span><button class="btn btn-sm btn-outline-danger" type="button" title="حذف از نمای من" aria-label="حذف پیام از نمای من" (click)="dismissMessage('ticket_message', m.id)"><i class="bi bi-trash"></i></button></div>
+        </div><div class="mt-1 desc">{{ m.body }}</div>
+      </div>
     }
     @if (a?.reply || k.status !== 'closed') {<div class="card mt-3"><div class="card-body">
       <textarea class="form-control" rows="4" [(ngModel)]="reply" placeholder="پاسخ…"></textarea>
@@ -162,6 +171,12 @@ export class TicketDetail implements OnInit {
       error: e => { this.sending = false; this.toast.error(e); },
     });
   }
+  dismissMessage(kind: string, id: number) {
+    this.api.delete(`my-messages/${kind}/${id}`).subscribe({
+      next: () => { this.toast.ok('پیام فقط از نمای شما حذف شد.'); this.load(); },
+      error: e => this.toast.error(e),
+    });
+  }
   update(body: any) { this.api.patch(`tickets/${this.id}`, body).subscribe({ next: () => { this.toast.ok('به‌روز شد.'); this.load(); }, error: e => this.toast.error(e) }); }
   rate() { this.api.post('satisfaction', { target_type: 'ticket', target_id: +this.id, score: this.score, comment: this.rateComment }).subscribe({ next: (r: any) => { this.toast.ok(r.detail); this.load(); }, error: e => this.toast.error(e) }); }
   toTask() {
@@ -183,16 +198,19 @@ export class TicketDetail implements OnInit {
 </div>
 <div class="row g-3">
   <div class="col-lg-5"><div class="card"><div class="list-group list-group-flush">
-    @for (m of data()?.results; track m.id) {<a class="list-group-item list-group-item-action" [class.active-mail]="open()?.mail?.id === m.id" [class.fw-bold]="box === 'inbox' && !m.read_at" (click)="view(m.id)" href="javascript:void(0)">
-      <div class="d-flex justify-content-between small"><span>{{ box === 'sent' ? 'به: ' + m.to_name : m.from_name }}</span><span class="text-muted">{{ m.created_at | fa }}</span></div>
-      <div>{{ m.subject }}</div><div class="small text-muted text-truncate">{{ m.preview }}</div></a>}
+    @for (m of data()?.results; track m.id) {<div class="list-group-item d-flex gap-2 align-items-start" [class.active-mail]="open()?.mail?.id === m.id" [class.fw-bold]="box === 'inbox' && !m.read_at">
+      <a class="list-group-item-action flex-grow-1" (click)="view(m.id)" href="javascript:void(0)">
+        <div class="d-flex justify-content-between small"><span>{{ box === 'sent' ? 'به: ' + m.to_name : m.from_name }}</span><span class="text-muted">{{ m.created_at | fa }}</span></div>
+        <div>{{ m.subject }}</div><div class="small text-muted text-truncate">{{ m.preview }}</div>
+      </a><button class="btn btn-sm btn-outline-danger" type="button" title="حذف پیام از نمای من" aria-label="حذف پیام از نمای من" (click)="dismissMessage('mail', m.id)"><i class="bi bi-trash"></i></button>
+    </div>}
     @empty {<div class="p-4 text-center text-muted">پیامی نیست.</div>}
   </div><app-pager [page]="data()?.page" [pages]="data()?.pages" [count]="data()?.count" (go)="load($event)" /></div></div>
   <div class="col-lg-7">@if (open(); as o) {<div class="card"><div class="card-header d-flex justify-content-between"><span>{{ o.mail.subject }}</span>
-    <div class="d-flex gap-2"><button class="btn btn-sm btn-light" (click)="compose(o.mail)"><i class="bi bi-reply"></i> پاسخ</button><button class="btn btn-sm btn-light" (click)="archive(o.mail.id)"><i class="bi bi-archive"></i></button></div></div>
+    <div class="d-flex gap-2"><button class="btn btn-sm btn-light" (click)="compose(o.mail)"><i class="bi bi-reply"></i> پاسخ</button><button class="btn btn-sm btn-light" title="بایگانی" (click)="archive(o.mail.id)"><i class="bi bi-archive"></i></button><button class="btn btn-sm btn-outline-danger" title="حذف از نمای من" aria-label="حذف پیام از نمای من" (click)="dismissMessage('mail', o.mail.id)"><i class="bi bi-trash"></i></button></div></div>
     <div class="card-body"><div class="small text-muted mb-3">از {{ o.mail.from_name }} ({{ o.mail.from_role }}) به {{ o.mail.to_name }} · {{ o.mail.created_at | fa }}@if (o.mail.ticket_id) { · <a [routerLink]="['/tickets', o.mail.ticket_id]">تیکت مرتبط</a>}</div>
     <div class="desc">{{ o.mail.body }}</div>
-    @for (t of o.thread; track t.id) {<hr><div class="small text-muted">{{ t.from_name }} · {{ t.created_at | fa }}</div><div class="desc">{{ t.body }}</div>}</div></div>}
+    @for (t of o.thread; track t.id) {<hr><div class="d-flex justify-content-between align-items-start"><div class="small text-muted">{{ t.from_name }} · {{ t.created_at | fa }}</div><button class="btn btn-sm btn-outline-danger" title="حذف از نمای من" aria-label="حذف پیام از نمای من" (click)="dismissMessage('mail', t.id)"><i class="bi bi-trash"></i></button></div><div class="desc">{{ t.body }}</div>}</div></div>}
     @else {<div class="card card-body text-muted text-center py-5">پیامی را برای مشاهده انتخاب کنید.</div>}</div>
 </div>
 @if (form) {<app-modal title="پیام جدید" (close)="form = null">
@@ -228,4 +246,14 @@ export class Mail implements OnInit {
     });
   }
   archive(id: number) { this.api.post(`mail/${id}/archive`, {}).subscribe({ next: () => { this.open.set(null); this.load(1); }, error: e => this.toast.error(e) }); }
+  dismissMessage(kind: string, id: number) {
+    this.api.delete(`my-messages/${kind}/${id}`).subscribe({
+      next: () => {
+        this.toast.ok('پیام فقط از نمای شما حذف شد.');
+        if (this.open()?.mail?.id === id) this.open.set(null);
+        this.load(this.data()?.page || 1);
+      },
+      error: e => this.toast.error(e),
+    });
+  }
 }

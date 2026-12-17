@@ -99,11 +99,11 @@ export class Reviews implements OnInit {
   <div class="col-md-3"><label>اهمیت</label><select class="form-select form-select-sm" [(ngModel)]="f.severity" (change)="load(1)"><option value="">همه</option>@for (s of meta.list('severities'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
 </div>
 <div class="row g-3">
-  @for (x of data()?.results; track x.id) {<div class="col-lg-6"><div class="card h-100 sev-border-{{ x.severity }}"><div class="card-body">
+  @for (x of data()?.results; track x.id) {<div class="col-lg-6"><div class="card h-100 clickable-card sev-border-{{ x.severity }}" role="button" tabindex="0" (click)="openNotes(x)" (keydown.enter)="openNotes(x)" (keydown.space)="$event.preventDefault(); openNotes(x)" [attr.aria-label]="'باز کردن پیگیری: ' + x.title"><div class="card-body">
     <div class="d-flex justify-content-between"><b>{{ x.title }}</b><span><span class="badge sev-{{ x.severity }}">{{ x.severity_label }}</span> <app-badge [value]="'f-' + x.status" [label]="x.status_label" /></span></div>
     <div class="small text-muted mb-2">{{ x.created_by_name }} ({{ x.created_by_role }}) → {{ x.assigned_name || '—' }} · {{ x.created_at | fa }}@if (x.due_date) { · مهلت {{ x.due_date | fa }}}</div>
     @if (x.body) {<div class="small desc mb-2">{{ x.body }}</div>}
-    <div class="small">@if (x.task_key) {<a class="mono ms-2" [routerLink]="['/tasks', x.task_key]">{{ x.task_key }}</a>}@if (x.ticket_id) {<a class="mono" [routerLink]="['/tickets', x.ticket_id]">{{ x.ticket_number }}</a>}</div>
+    <div class="small">@if (x.task_key) {<a class="mono ms-2" [routerLink]="['/tasks', x.task_key]" (click)="$event.stopPropagation()">{{ x.task_key }}</a>}@if (x.ticket_id) {<a class="mono" [routerLink]="['/tickets', x.ticket_id]" (click)="$event.stopPropagation()">{{ x.ticket_number }}</a>}</div>
     <button class="btn btn-sm btn-light mt-2" (click)="openNotes(x)"><i class="bi bi-chat-left-text"></i> پیگیری‌ها ({{ x.notes | fa }})</button>
   </div></div></div>}
   @empty {<div class="col-12"><div class="card card-body text-muted text-center">موردی نیست.</div></div>}
@@ -117,7 +117,7 @@ export class Reviews implements OnInit {
   <label class="form-label mt-2">شرح</label><textarea class="form-control mb-3" rows="5" [(ngModel)]="form.body"></textarea>
   <button class="btn btn-primary" (click)="create()">ارسال</button></app-modal>}
 @if (notesFor) {<app-modal [title]="'پیگیری: ' + notesFor.title" (close)="notesFor = null">
-  <div class="timeline mb-3">@for (n of notes; track n.id) {<div class="it"><b>{{ n.author }}</b> · <span class="text-muted">{{ n.created_at | fa }}</span><div>{{ n.body }}</div></div>} @empty {<div class="small text-muted">هنوز پیگیری ثبت نشده است.</div>}</div>
+  <div class="timeline mb-3">@for (n of notes; track n.id) {<div class="it"><div class="d-flex justify-content-between align-items-start"><div><b>{{ n.author }}</b> · <span class="text-muted">{{ n.created_at | fa }}</span></div><button class="btn btn-sm btn-outline-danger" type="button" title="حذف از نمای من" aria-label="حذف پیگیری از نمای من" (click)="dismissMessage('followup_note', n.id)"><i class="bi bi-trash"></i></button></div><div>{{ n.body }}</div></div>} @empty {<div class="small text-muted">هنوز پیگیری ثبت نشده است.</div>}</div>
   <textarea class="form-control mb-2" rows="3" [(ngModel)]="note" placeholder="شرح پیگیری / اقدام انجام‌شده"></textarea>
   <div class="d-flex gap-2"><select class="form-select form-select-sm" style="max-width:200px" [(ngModel)]="noteStatus"><option value="">بدون تغییر وضعیت</option>@for (s of meta.list('followup_statuses'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select>
   <button class="btn btn-primary btn-sm" [disabled]="savingNote" (click)="addNote()">ثبت پیگیری</button></div></app-modal>}`,
@@ -165,6 +165,16 @@ export class Followups implements OnInit {
         this.load(this.data()?.page || 1);
       },
       error: e => { this.savingNote = false; this.toast.error(e); },
+    });
+  }
+  dismissMessage(kind: string, id: number) {
+    this.api.delete(`my-messages/${kind}/${id}`).subscribe({
+      next: () => {
+        this.toast.ok('پیام فقط از نمای شما حذف شد.');
+        this.api.get(`followups/${this.notesFor.id}`).subscribe({ next: (r: any) => this.notes = r?.notes || [], error: e => this.toast.error(e) });
+        this.load(this.data()?.page || 1);
+      },
+      error: e => this.toast.error(e),
     });
   }
 }

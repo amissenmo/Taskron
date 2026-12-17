@@ -335,6 +335,12 @@ export class TaskDetail implements OnInit {
     this.api.post(`tasks/${this.key}/comments`, { body: this.comment, internal: this.internal }).subscribe({
       next: () => { this.comment = ''; this.internal = false; this.load(); }, error: e => this.toast.error(e) });
   }
+  dismissMessage(kind: string, id: number) {
+    this.api.delete(`my-messages/${kind}/${id}`).subscribe({
+      next: () => { this.toast.ok('پیام فقط از نمای شما حذف شد.'); this.load(); },
+      error: e => this.toast.error(e),
+    });
+  }
   onCommentInput(e: Event) {
     const el = e.target as HTMLTextAreaElement;
     const before = el.value.slice(0, el.selectionStart);

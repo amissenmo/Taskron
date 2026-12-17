@@ -109,7 +109,8 @@
 
     <div class="card mt-4"><div class="card-header">گفتگو</div><div class="card-body">
       @for (c of d.comments; track c.id) {
-        <div class="comment" [class.internal]="c.internal"><div class="d-flex justify-content-between small"><b>{{ c.author }} <span class="text-muted fw-normal">· {{ c.author_role }}</span>@if (c.internal) {<span class="badge bg-warning text-dark me-1">داخلی</span>}</b><span class="text-muted">{{ c.created_at | fa }}</span></div>
+        <div class="comment" [class.internal]="c.internal"><div class="d-flex justify-content-between align-items-start small"><b>{{ c.author }} <span class="text-muted fw-normal">· {{ c.author_role }}</span>@if (c.internal) {<span class="badge bg-warning text-dark me-1">داخلی</span>}</b>
+          <div class="d-flex align-items-center gap-2"><span class="text-muted">{{ c.created_at | fa }}</span><button class="btn btn-sm btn-outline-danger" type="button" title="حذف از نمای من" aria-label="حذف پیام از نمای من" (click)="dismissMessage('task_comment', c.id)"><i class="bi bi-trash"></i></button></div></div>
         <div class="mt-1 desc">{{ c.body }}</div></div>
       } @empty {<p class="text-muted small">هنوز نظری ثبت نشده است.</p>}
       <div class="pick-wrap mt-2">

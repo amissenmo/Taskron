@@ -591,20 +591,25 @@ func (s *Server) auditLog(w http.ResponseWriter, r *http.Request, u *User) error
 
 // ---------- notifications ----------
 func (s *Server) notifications(w http.ResponseWriter, r *http.Request, u *User) error {
-	res, err := s.page(r, "id, text, link, read_at, created_at", "FROM notifications WHERE user_id=?/*$1*/", "created_at DESC", []any{u.ID}, 30)
+	res, err := s.page(r, "n.id, n.text, n.link, n.read_at, n.created_at",
+		"FROM notifications n WHERE n.user_id=?/*$1*/ AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='notification' AND d.message_id=n.id)",
+		"n.created_at DESC", []any{u.ID}, 30)
 	if err != nil {
 		return err
 	}
 	var unread int
-	dbQueryRow(r.Context(), s.DB, `SELECT count(*) FROM notifications WHERE user_id=?/*$1*/ AND read_at IS NULL`, u.ID).Scan(&unread)
+	dbQueryRow(r.Context(), s.DB, `SELECT count(*) FROM notifications n WHERE n.user_id=?/*$1*/ AND n.read_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='notification' AND d.message_id=n.id)`, u.ID).Scan(&unread)
 	res["unread"] = unread
 	writeJSON(w, 200, res)
 	return nil
 }
 
 func (s *Server) counters(w http.ResponseWriter, r *http.Request, u *User) error {
-	c, err := s.one(r.Context(), `SELECT (SELECT count(*) FROM notifications WHERE user_id=?/*$1*/ AND read_at IS NULL) AS notifications,
-		(SELECT count(*) FROM mails WHERE to_id=?/*$1*/ AND read_at IS NULL AND NOT archived_by_recipient) AS mail,
+	c, err := s.one(r.Context(), `SELECT (SELECT count(*) FROM notifications n WHERE n.user_id=?/*$1*/ AND n.read_at IS NULL
+			AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='notification' AND d.message_id=n.id)) AS notifications,
+		(SELECT count(*) FROM mails m WHERE m.to_id=?/*$1*/ AND m.read_at IS NULL AND NOT m.archived_by_recipient
+			AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='mail' AND d.message_id=m.id)) AS mail,
 		(SELECT count(*) FROM tasks WHERE (current_holder_id=?/*$1*/ OR assignee_id=?/*$1*/) AND status NOT IN ('done','rejected')) AS inbox`, u.ID)
 	if err != nil {
 		return err
@@ -619,7 +624,7 @@ func (s *Server) notificationsRead(w http.ResponseWriter, r *http.Request, u *Us
 		var exists int64
 		err := dbQueryRow(ctx, s.DB, `SELECT id FROM notifications WHERE user_id=?/*$1*/ AND id=?/*$2*/`, u.ID, id).Scan(&exists)
 		if errors.Is(err, sql.ErrNoRows) {
-					return ErrNotFound
+			return ErrNotFound
 		}
 		if err != nil {
 			return err

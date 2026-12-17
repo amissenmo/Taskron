@@ -29,6 +29,7 @@ func (s *Server) registerRoutes() {
 	s.route(GET, "/counters", "notifications", "شمارنده‌های منو", All, s.counters)
 	s.route(GET, "/notifications", "notifications", "اعلان‌ها", All, s.notifications)
 	s.route(POST, "/notifications/read", "notifications", "خواندن اعلان‌ها", All, s.notificationsRead)
+	s.route(DELETE, "/my-messages/{kind}/{id}", "notifications", "حذف پیام از نمای کاربر", All, s.dismissUserMessage)
 
 	// organization
 	s.route(GET, "/orgs", "orgs", "فهرست سازمان‌ها", OnlySA, s.orgList, exports)

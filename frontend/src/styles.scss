@@ -7,9 +7,10 @@ html,body{font-family:Vazirmatn,Tahoma,sans-serif;background:var(--bg);color:#1f
 .btn,.form-control,.form-select,.table,.dropdown-menu,.badge,input,textarea,select,button{font-family:inherit}
 a{color:var(--brand);text-decoration:none}
 .sidebar{position:fixed;top:0;right:0;bottom:0;width:250px;background:var(--navy);color:#cbd5e1;overflow-y:auto;z-index:1030;transition:transform .2s ease}
-.sidebar .brand{padding:18px 18px 14px;border-bottom:1px solid rgba(255,255,255,.08)}
+.sidebar .brand{padding:18px 18px 14px;border-bottom:1px solid rgba(255,255,255,.08);text-align:center}
+.sidebar .brand-logo{display:block;max-height:36px;width:auto;object-fit:contain;margin:0 auto 8px}
 .sidebar .brand b{color:#fff;font-size:14.5px;display:block}
-.sidebar .brand small{color:#8ea3bf;font-size:11.5px}
+.sidebar .brand small{display:block;color:#a9bdd6;font-size:11.5px;line-height:1.55}
 .sidebar .sect{padding:14px 18px 4px;font-size:11px;color:#7d93b2}
 .sidebar a.nav-i{display:flex;align-items:center;gap:10px;padding:8px 18px;color:#d5deea;font-size:13.3px;border-right:3px solid transparent}
 .sidebar a.nav-i:hover{background:rgba(255,255,255,.05);color:#fff}
@@ -339,6 +340,6 @@ a.card.kpi:hover .v{color:var(--brand)}
 .key-chip{display:inline-flex;align-items:center;gap:6px;background:#eef4ff;border:1px solid #d7e3f7;color:#1e4e8c;border-radius:8px;padding:2px 9px;font-family:Consolas,monospace;font-size:12px;direction:ltr}
 .key-chip button{border:0;background:none;color:#1e4e8c;padding:0;line-height:1}
 
-.brand-logo-dark{display:none}
-:root[data-theme="dark"] .brand-logo-light{display:none}
-:root[data-theme="dark"] .brand-logo-dark{display:inline-block}
+.clickable-card{cursor:pointer;transition:box-shadow .15s ease,transform .15s ease}
+.clickable-card:hover{box-shadow:0 6px 18px rgba(15,42,74,.12);transform:translateY(-1px)}
+.clickable-card:focus-visible,.clickable-row:focus-visible{outline:2px solid var(--brand-2);outline-offset:2px}

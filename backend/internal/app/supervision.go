@@ -386,7 +386,9 @@ func (s *Server) followupGet(w http.ResponseWriter, r *http.Request, u *User) er
 		return ErrNotFound
 	}
 	notes, err := s.list(r.Context(), `SELECT n.id, n.body, n.created_at, u.full_name AS author FROM followup_notes n
-		LEFT JOIN users u ON u.id=n.author_id WHERE n.followup_id=?/*$1*/ ORDER BY n.created_at`, id)
+		LEFT JOIN users u ON u.id=n.author_id WHERE n.followup_id=?/*$1*/
+		AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$2*/ AND d.kind='followup_note' AND d.message_id=n.id)
+		ORDER BY n.created_at`, id, u.ID)
 	if err != nil {
 		return err
 	}

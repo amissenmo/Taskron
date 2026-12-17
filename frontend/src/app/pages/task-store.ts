@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ToastService } from '../core/toast.service';
 import { FaPipe } from '../shared/pipes';
@@ -26,7 +26,7 @@ import { Badge, Due, Modal, Pager, Stars } from '../shared/ui';
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0"><thead><tr>
   <th>تسک</th><th>وضعیت</th><th>امتیاز تسک</th><th>آخرین ارجاع</th><th>کارتابل گیرنده</th><th>اقدام</th>
 </tr></thead><tbody>
-  @for (t of d.results; track t.id) {<tr>
+  @for (t of d.results; track t.id) {<tr class="clickable-row" role="link" tabindex="0" [attr.aria-label]="'باز کردن تسک ' + t.key" (click)="openTask(t, $event)" (keydown.enter)="openTask(t, $event)" (keydown.space)="$event.preventDefault(); openTask(t, $event)">
     <td><a class="mono text-muted ms-1" [routerLink]="['/tasks', t.key]">{{ t.key }}</a><a class="text-dark d-block" [routerLink]="['/tasks', t.key]">{{ t.title }}</a>
       <small class="text-muted">{{ t.creator || '—' }} @if (t.assignee) { · مسئول: {{ t.assignee }}} @if (t.unit) { · {{ t.unit }}}</small></td>
     <td><app-badge [value]="t.status" [label]="t.status_label" /><div class="small mt-1"><app-due [t]="t" /></div></td>
@@ -34,7 +34,7 @@ import { Badge, Due, Modal, Pager, Stars } from '../shared/ui';
     <td class="small">@if (t.last_referral_to || t.last_referral_unit) {<b>{{ t.last_referral_to || t.last_referral_unit }}</b><div class="text-muted">{{ t.last_referral_at | fa }}</div>} @else {<span class="text-muted">—</span>}</td>
     <td>@if (t.reached_inbox) {<span class="badge bg-success-subtle text-success"><i class="bi bi-check2-circle ms-1"></i>در کارتابل گیرنده</span>} @else {<span class="badge bg-secondary-subtle text-secondary">ارجاع نشده / در جریان</span>}</td>
     <td class="text-nowrap">
-      @if (t.can_refer) {<button class="btn btn-sm btn-outline-primary ms-1" (click)="openRefer(t)"><i class="bi bi-signpost-split ms-1"></i>ارجاع</button>}
+      @if (t.can_refer) {<button class="btn btn-sm btn-outline-primary ms-1" (click)="$event.stopPropagation(); openRefer(t)"><i class="bi bi-signpost-split ms-1"></i>ارجاع</button>}
     </td></tr>}
     @empty {<tr><td colspan="6" class="text-center text-muted py-4">تسکی یافت نشد.</td></tr>}
 </tbody></table></div><app-pager [page]="d.page" [pages]="d.pages" [count]="d.count" (go)="go($event)" /></div>
@@ -66,7 +66,7 @@ import { Badge, Due, Modal, Pager, Stars } from '../shared/ui';
 </app-modal>}`,
 })
 export class TaskStore implements OnInit {
-  private api = inject(ApiService); private toast = inject(ToastService);
+  private api = inject(ApiService); private toast = inject(ToastService); private router = inject(Router);
   data = signal<any>(null); f: any = { q: '', status: '', state: '', rating: '' }; page = 1;
   referOpen = signal(false); targets = signal<any>({ people: [], units: [] }); refTask: any = null;
   ref: any = { to_user: 0, to_unit: 0, note: '' }; pickQ = ''; showPick = false; selPerson: any = null;
@@ -79,6 +79,11 @@ export class TaskStore implements OnInit {
   }
   apply() { this.load(1); }
   go(p: number) { this.page = p; this.load(p); }
+  openTask(task: any, event: Event) {
+    const target = event.target as HTMLElement;
+    if (target.closest('a,button')) return;
+    this.router.navigate(['/tasks', task.key]);
+  }
 
   openRefer(t: any) {
     this.refTask = t; this.ref = { to_user: 0, to_unit: 0, note: '' };

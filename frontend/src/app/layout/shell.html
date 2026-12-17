@@ -1,9 +1,8 @@
 @if (user(); as u) {
 <aside class="sidebar" [class.open]="sidebarOpen" [class.collapsed]="sidebarCollapsed()">
   <div class="brand">
-    <img src="logo.png" alt="Taskron" class="brand-logo brand-logo-light" style="max-height: 36px; width: auto; object-fit: contain;">
-    <img src="logo-dark.png" alt="Taskron" class="brand-logo brand-logo-dark" style="max-height: 36px; width: auto; object-fit: contain;">
-    <small>{{ u.role_label }}@if (u.org) { · {{ u.org }}}</small>
+    <img src="logo.png" alt="Taskron" class="brand-logo">
+    <small>{{ u.role_label }}@if (u.org) { ({{ u.org }})}</small>
   </div>
   @for (s of sections(); track s.title) {
     <div class="sect">{{ s.title }}</div>
