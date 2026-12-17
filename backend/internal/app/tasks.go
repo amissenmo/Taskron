@@ -196,8 +196,7 @@ func taskActions(u *User, t *taskRow) H {
 	mgr := u.IsManager()
 	creatorNew := is(t.CreatorID, u.ID) && t.Status == "new"
 	devSubtaskWork := u.Role == DEV && t.ParentID != nil
-	assigned := u.Role != CUS && (is(t.AssigneeID, u.ID) || is(t.HolderID, u.ID))
-	canWork := u.Role != CUS && (assigned || devSubtaskWork)
+	canWork := u.Role != CUS && (is(t.AssigneeID, u.ID) || is(t.HolderID, u.ID) || devSubtaskWork)
 	statuses := []string{}
 	switch {
 	case mgr:
@@ -217,7 +216,7 @@ func taskActions(u *User, t *taskRow) H {
 		refer = is(t.CreatorID, u.ID) && (t.Status == "new" || t.Status == "rejected")
 	}
 	return H{
-		"edit":     mgr || creatorNew || assigned,
+		"edit":     mgr || creatorNew,
 		"assign":   mgr,
 		"refer":    refer,
 		"delete":   mgr || creatorNew,
@@ -250,9 +249,12 @@ func (s *Server) taskGet(w http.ResponseWriter, r *http.Request, u *User) error 
 		labelTask(x)
 	}
 	attachments, _ := s.list(ctx, `SELECT a.id, a.filename, a.content_type, a.size_bytes, a.kind, a.note, a.created_at,
-		us.full_name AS uploader
+		us.full_name AS uploader, (a.uploader_id = ?/*$2*/) AS is_owner
 		FROM task_attachments a LEFT JOIN users us ON us.id=a.uploader_id
-		WHERE a.task_id=?/*$1*/ ORDER BY a.created_at`, t.ID)
+		WHERE a.task_id=?/*$1*/ ORDER BY a.created_at`, t.ID, u.ID)
+	for _, x := range attachments {
+		x["can_edit"] = u.Is(Managers...) || (u.Role == DEV && t.ParentID != nil) || toInt64(x["is_owner"]) == 1 || is(t.AssigneeID, u.ID) || is(t.HolderID, u.ID)
+	}
 	refs, _ := s.list(ctx, `SELECT r.id, r.note, r.created_at, r.from_user AS from_user_id, f.full_name AS from_user, f.role AS from_role,
 		r.to_user AS to_user_id, tu.full_name AS to_user, tu.role AS to_role,
 		COALESCE(un.name, tun.name) AS to_unit
@@ -569,7 +571,7 @@ func (s *Server) taskUpdate(w http.ResponseWriter, r *http.Request, u *User) err
 		return err
 	}
 	ctx := r.Context()
-	if len(in.SubtaskUpdates) > 0 && !act["edit"].(bool) {
+	if len(in.SubtaskUpdates) > 0 && !u.IsManager() {
 		return ErrForbidden
 	}
 	if in.Status != "" && !u.IsManager() {

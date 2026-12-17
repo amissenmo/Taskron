@@ -142,8 +142,8 @@ func (s *Server) learnFromTicket(ctx context.Context, ticketID int64) {
 
 func (s *Server) upsertKnowledge(ctx context.Context, org int64, srcType string, srcID int64, title, problem, solution, cat string, author *int64) {
 	_, err := dbExec(context.WithoutCancel(ctx), s.DB, `INSERT INTO knowledge(org_id, title, problem, solution, category, source_type, source_id, author_id, search_text)
-		VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/,?/*$5*/,?/*$6*/,?/*$7*/,?/*$8*/,?/*$9*/) AS new_row
-		ON DUPLICATE KEY UPDATE title=new_row.title, problem=new_row.problem, solution=new_row.solution, category=new_row.category, search_text=new_row.search_text, updated_at=now(), active=TRUE`,
+		VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/,?/*$5*/,?/*$6*/,?/*$7*/,?/*$8*/,?/*$9*/)
+		ON DUPLICATE KEY UPDATE title=?/*$2*/, problem=?/*$3*/, solution=?/*$4*/, category=?/*$5*/, search_text=?/*$9*/, updated_at=now(), active=TRUE`,
 		org, title, truncate(problem, 4000), truncate(solution, 6000), cat, srcType, srcID, author, NormalizeFA(title+" "+cat+" "+problem+" "+solution))
 	if err != nil {
 		logger.Error("knowledge upsert", "err", err)
@@ -500,9 +500,9 @@ func (s *Server) agentFeedback(w http.ResponseWriter, r *http.Request, u *User) 
 		}
 		kid = newID
 	}
-	_, err = dbExec(ctx, tx, `INSERT INTO agent_feedback(suggestion_id, user_id, vote, comment, knowledge_id) VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/,?/*$5*/) AS new_fb
-		ON DUPLICATE KEY UPDATE vote=new_fb.vote, comment=CASE WHEN new_fb.comment<>'' THEN new_fb.comment ELSE agent_feedback.comment END,
-		knowledge_id=COALESCE(new_fb.knowledge_id, agent_feedback.knowledge_id), created_at=now()`, in.SuggestionID, u.ID, in.Vote, comment, kid)
+	_, err = dbExec(ctx, tx, `INSERT INTO agent_feedback(suggestion_id, user_id, vote, comment, knowledge_id) VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/,?/*$5*/)
+		ON DUPLICATE KEY UPDATE vote=?/*$3*/, comment=CASE WHEN ?/*$4*/<>'' THEN ?/*$4*/ ELSE agent_feedback.comment END,
+		knowledge_id=COALESCE(?/*$5*/, agent_feedback.knowledge_id), created_at=now()`, in.SuggestionID, u.ID, in.Vote, comment, kid)
 	if err != nil {
 		return err
 	}

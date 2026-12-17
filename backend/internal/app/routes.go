@@ -9,6 +9,7 @@ const (
 	GET    = http.MethodGet
 	POST   = http.MethodPost
 	PATCH  = http.MethodPatch
+	PUT    = http.MethodPut
 	DELETE = http.MethodDelete
 )
 
@@ -70,6 +71,7 @@ func (s *Server) registerRoutes() {
 	s.route(GET, "/tasks/{key}/attachments", "tasks", "فایل‌های پیوست تسک", All, s.taskAttachments)
 	s.route(POST, "/tasks/{key}/attachments", "tasks", "بارگذاری فایل پیوست", All, s.taskUpload)
 	s.route(GET, "/tasks/{key}/attachments/{id}", "tasks", "دریافت فایل پیوست", All, s.taskAttachmentFile)
+	s.route(PUT, "/tasks/{key}/attachments/{id}", "tasks", "جایگزینی فایل پیوست", All, s.taskAttachmentReplace)
 	s.route(DELETE, "/tasks/{key}/attachments/{id}", "tasks", "حذف فایل پیوست", All, s.taskAttachmentDelete)
 	s.route(POST, "/tasks/{key}/status", "tasks", "تغییر وضعیت تسک", All, s.taskStatus, sample(`{"status": "in_progress", "resolution": ""}`))
 	s.route(GET, "/tasks/{key}/refer-targets", "tasks", "گیرندگان مجاز ارجاع", Referrers, s.referTargets)

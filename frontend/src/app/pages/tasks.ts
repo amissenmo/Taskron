@@ -126,7 +126,7 @@ export class TaskList implements OnInit {
   @if (!key && !auth.can('tasks_manage') && !parentKey && referTargets.length) {<div class="col-md-6"><label class="form-label">ارجاع به</label>
     <select class="form-select" name="refer" [(ngModel)]="m.refer_to_id"><option [ngValue]="0">ناظر پیش‌فرض سازمان</option>@for (p of referTargets; track p.id) {<option [ngValue]="p.id">{{ p.name }} · {{ p.role_label }}</option>}</select></div>}
   <div class="col-12"><label class="form-label">شرح</label><textarea class="form-control" rows="6" name="desc" [(ngModel)]="m.description" [disabled]="key && !canEdit" placeholder="شرح کامل، مراحل بازتولید خطا، انتظار…"></textarea></div>
-    @if (key && canEdit) {
+    @if (key && auth.can('tasks_manage')) {
       <div class="col-12">
         <label class="form-label">زیرتسک‌های مرتبط</label>
         @for (s of existingSubtasks; track s.id) {
@@ -250,12 +250,15 @@ export class TaskForm implements OnInit {
       delete body.subtasks;
       delete body.subtask_details;
       delete body.resolution;
-      if (this.canEdit) {
+      if (this.auth.can('tasks_manage')) {
         body.subtask_updates = this.existingSubtasks.map((s: any) => ({
           id: +s.id, title: s.title, description: s.description || '',
         }));
+      } else {
+        delete body.subtask_updates;
+        delete body.status;
+        delete body.rating;
       }
-      if (!this.auth.can('tasks_manage')) { delete body.status; delete body.rating; }
     }
     const req = this.key ? this.api.patch(`tasks/${this.key}`, body) : this.api.post('tasks', body);
     req.subscribe({
@@ -282,11 +285,14 @@ export class TaskDetail implements OnInit {
   auth = inject(AuthService); meta = inject(MetaService);
   d = signal<any>(null);
   comment = ''; internal = false; resolution = ''; spent: number | null = null;
+  editingResolution = false;
   mentionPeople: any[] = []; mentionOpen = false; mentionQuery = '';
   attachBusy = false; resolveBusy = false; resolutionSaving = false;
   openingAttachId = signal<number | string | null>(null);
   @ViewChild('attachInput') attachInput?: ElementRef<HTMLInputElement>;
   @ViewChild('resolveInput') resolveInput?: ElementRef<HTMLInputElement>;
+  @ViewChild('replaceInput') replaceInput?: ElementRef<HTMLInputElement>;
+  replaceTarget: any = null;
   @ViewChild('commentInput') commentInput?: ElementRef<HTMLTextAreaElement>;
   referOpen = signal(false); targets = signal<any>({ people: [], units: [] }); ref: any = { to_user: 0, to_unit: 0, note: '' };
   subtaskOpen = signal(false); subtaskBusy = false; subtaskPeople: any[] = [];
@@ -311,7 +317,7 @@ export class TaskDetail implements OnInit {
   load() {
     this.api.get(`tasks/${this.key}`).subscribe({
       next: (r: any) => {
-        this.d.set(r); this.resolution = r.task.resolution || ''; this.spent = r.task.spent_hours;
+        this.d.set(r); this.spent = r.task.spent_hours;
         const me = this.auth.user()?.id;
         this.referToMe = [...(r.referrals || [])].reverse().find((x: any) => x.to_user_id === me) || null;
       },
@@ -322,7 +328,7 @@ export class TaskDetail implements OnInit {
     if (s === 'done' && !this.resolution.trim()) { this.closeStatus = s; this.closeOpen = true; return; }
     this.busy = true;
     this.api.post(`tasks/${this.key}/status`, { status: s, resolution: s === 'done' ? this.resolution : '' }).subscribe({
-      next: () => { this.busy = false; this.closeOpen = false; this.toast.ok('وضعیت به‌روز شد.'); this.load(); },
+      next: () => { this.busy = false; this.closeOpen = false; this.editingResolution = false; this.resolution = ''; this.toast.ok('وضعیت به‌روز شد.'); this.load(); },
       error: e => { this.busy = false; this.toast.error(e); },
     });
   }
@@ -377,21 +383,72 @@ export class TaskDetail implements OnInit {
     if (!confirm(`فایل «${f.filename}» حذف شود؟`)) return;
     this.api.delete(`tasks/${this.key}/attachments/${f.id}`).subscribe({
       next: () => { this.toast.ok('فایل حذف شد.'); this.load(); },
-      error: e => this.toast.error(e),
+      error: e => this.toast.error(e, 'حذف فایل انجام نشد.'),
     });
+  }
+  pickReplace(f: any) {
+    this.replaceTarget = f;
+    const el = this.replaceInput?.nativeElement;
+    if (el) { el.value = ''; el.click(); }
+  }
+  replaceAttach(e: Event) {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    const target = this.replaceTarget;
+    if (!f || !target) return;
+    const fd = new FormData(); fd.append('file', f);
+    this.http.put(`/api/tasks/${this.key}/attachments/${target.id}`, fd).subscribe({
+      next: () => { this.replaceTarget = null; this.toast.ok('فایل جایگزین شد.'); this.load(); },
+      error: (err: any) => { this.replaceTarget = null; this.toast.error(err?.error?.detail || 'جایگزینی فایل انجام نشد.'); },
+    });
+  }
+  startEditResolution() {
+    this.resolution = this.d()?.task?.resolution || '';
+    this.editingResolution = true;
+    setTimeout(() => {
+      const el = document.getElementById('resolutionText') as HTMLTextAreaElement | null;
+      el?.focus();
+    });
+  }
+  cancelEditResolution() {
+    this.editingResolution = false;
+    this.resolution = '';
   }
   saveResolution() {
     if (this.resolutionSaving) return;
+    const typed = this.resolution.trim();
+    if (!typed) { this.toast.show('راه‌حل را بنویسید.', 'warning'); return; }
+    const existing = (this.d()?.task?.resolution || '').trim();
+    const wasEditing = this.editingResolution;
+    const text = !wasEditing && existing ? existing + '\n\n' + typed : typed;
     this.resolutionSaving = true;
-    this.api.patch(`tasks/${this.key}/resolution`, { resolution: this.resolution, spent_hours: this.spent }).subscribe({
+    this.api.patch(`tasks/${this.key}/resolution`, { resolution: text, spent_hours: this.spent }).subscribe({
       next: () => {
         this.resolutionSaving = false;
-        this.toast.ok('راه‌حل ذخیره شد؛ با بستن تسک وارد پایگاه دانش ایجنت می‌شود.');
+        this.editingResolution = false;
+        this.resolution = '';
+        this.toast.ok(wasEditing ? 'راه‌حل ویرایش شد.' : 'راه‌حل ذخیره شد؛ با بستن تسک وارد پایگاه دانش ایجنت می‌شود.');
         this.load();
       },
       error: e => {
         this.resolutionSaving = false;
         this.toast.error(e);
+      },
+    });
+  }
+  deleteResolution() {
+    if (!confirm('راه‌حل ثبت‌شده حذف شود؟')) return;
+    this.resolutionSaving = true;
+    this.api.patch(`tasks/${this.key}/resolution`, { resolution: '' }).subscribe({
+      next: () => {
+        this.resolutionSaving = false;
+        this.editingResolution = false;
+        this.resolution = '';
+        this.toast.ok('راه‌حل حذف شد.');
+        this.load();
+      },
+      error: e => {
+        this.resolutionSaving = false;
+        this.toast.error(e, 'حذف راه‌حل انجام نشد.');
       },
     });
   }

@@ -123,9 +123,12 @@ func (s *Server) taskAttachments(w http.ResponseWriter, r *http.Request, u *User
 		return err
 	}
 	items, _ := s.list(r.Context(), `SELECT a.id, a.filename, a.content_type, a.size_bytes, a.kind, a.note, a.created_at,
-		us.full_name AS uploader
+		us.full_name AS uploader, (a.uploader_id = ?/*$2*/) AS is_owner
 		FROM task_attachments a LEFT JOIN users us ON us.id=a.uploader_id
-		WHERE a.task_id=?/*$1*/ ORDER BY a.created_at`, t.ID)
+		WHERE a.task_id=?/*$1*/ ORDER BY a.created_at`, t.ID, u.ID)
+	for _, x := range items {
+		x["can_edit"] = u.Is(Managers...) || (u.Role == DEV && t.ParentID != nil) || toInt64(x["is_owner"]) == 1 || is(t.AssigneeID, u.ID) || is(t.HolderID, u.ID)
+	}
 	writeJSON(w, 200, H{"results": items})
 	return nil
 }
@@ -159,6 +162,83 @@ func (s *Server) taskAttachmentFile(w http.ResponseWriter, r *http.Request, u *U
 	return nil
 }
 
+// canManageAttachment lets managers, the uploader, the assignee and the holder edit or remove a file.
+func canManageAttachment(u *User, t *taskRow, owner *int64) bool {
+	devSubtask := u.Role == DEV && t.ParentID != nil
+	return u.Is(Managers...) || devSubtask || (owner != nil && *owner == u.ID) || is(t.AssigneeID, u.ID) || is(t.HolderID, u.ID)
+}
+
+// taskAttachmentReplace swaps the stored file behind an existing attachment (wrong file uploaded).
+func (s *Server) taskAttachmentReplace(w http.ResponseWriter, r *http.Request, u *User) error {
+	t, err := s.findTask(r.Context(), u, chi.URLParam(r, "key"))
+	if err != nil {
+		return err
+	}
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	var oldStored, oldNote string
+	var owner *int64
+	if err := dbQueryRow(r.Context(), s.DB, `SELECT stored_name, uploader_id, note FROM task_attachments WHERE id=?/*$1*/ AND task_id=?/*$2*/`, id, t.ID).Scan(&oldStored, &owner, &oldNote); err != nil {
+		return ErrNotFound
+	}
+	if !canManageAttachment(u, t, owner) {
+		return ErrForbidden
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxAttachSize+(1<<20))
+	if err := r.ParseMultipartForm(maxAttachSize); err != nil {
+		return Bad("فایل خوانده نشد. حداکثر حجم هر فایل ۱۰ مگابایت است.")
+	}
+	file, hdr, err := r.FormFile("file")
+	if err != nil {
+		return Bad("فایلی انتخاب نشده است.")
+	}
+	defer file.Close()
+	note := strings.TrimSpace(r.FormValue("note"))
+	if _, ok := r.MultipartForm.Value["note"]; !ok {
+		note = oldNote
+	}
+	original := safeFileName(hdr.Filename)
+	ext := strings.ToLower(filepath.Ext(original))
+	stored := fmt.Sprintf("%d_%d%s", t.ID, time.Now().UnixNano(), ext)
+	dir := s.attachStore()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	dst := filepath.Join(dir, stored)
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	written, copyErr := io.Copy(out, io.LimitReader(file, maxAttachSize))
+	out.Close()
+	if copyErr != nil {
+		os.Remove(dst)
+		return copyErr
+	}
+	if written == 0 {
+		os.Remove(dst)
+		return Bad("فایل خالی است.")
+	}
+	if written > maxAttachSize {
+		os.Remove(dst)
+		return Bad("حجم فایل بیش از ۱۰ مگابایت است.")
+	}
+	ctx := r.Context()
+	if _, err := dbExec(ctx, s.DB, `UPDATE task_attachments SET filename=?/*$1*/, stored_name=?/*$2*/, content_type=?/*$3*/, size_bytes=?/*$4*/, note=?/*$5*/ WHERE id=?/*$6*/ AND task_id=?/*$7*/`,
+		original, stored, hdr.Header.Get("Content-Type"), written, note, id, t.ID); err != nil {
+		os.Remove(dst)
+		return err
+	}
+	if oldStored != stored {
+		os.Remove(filepath.Join(dir, oldStored))
+	}
+	s.audit(r, u, "task", "جایگزینی فایل", "task", t.Key, original)
+	writeJSON(w, 200, H{"ok": true, "detail": "فایل جایگزین شد.", "filename": original, "size": written})
+	return nil
+}
+
 // taskAttachmentDelete removes an attachment and its file.
 func (s *Server) taskAttachmentDelete(w http.ResponseWriter, r *http.Request, u *User) error {
 	t, err := s.findTask(r.Context(), u, chi.URLParam(r, "key"))
@@ -174,8 +254,7 @@ func (s *Server) taskAttachmentDelete(w http.ResponseWriter, r *http.Request, u 
 	if err := dbQueryRow(r.Context(), s.DB, `SELECT stored_name, uploader_id FROM task_attachments WHERE id=?/*$1*/ AND task_id=?/*$2*/`, id, t.ID).Scan(&stored, &owner); err != nil {
 		return ErrNotFound
 	}
-	devSubtask := u.Role == DEV && t.ParentID != nil
-	if !u.Is(Managers...) && !devSubtask && (owner == nil || *owner != u.ID) && (t.AssigneeID == nil || *t.AssigneeID != u.ID) && (t.HolderID == nil || *t.HolderID != u.ID) {
+	if !canManageAttachment(u, t, owner) {
 		return ErrForbidden
 	}
 	if _, err := dbExec(r.Context(), s.DB, `DELETE FROM task_attachments WHERE id=?/*$1*/`, id); err != nil {
