@@ -53,8 +53,8 @@
     </div></div>
 
     <div class="card mb-4"><div class="card-header d-flex justify-content-between align-items-center">
-      <span><i class="bi bi-paperclip ms-1"></i>فایل‌های پیوست</span>
-      @if (a.edit || a.resolve) {<button class="btn btn-sm btn-outline-primary" (click)="pickAttach()"><i class="bi bi-upload ms-1"></i>بارگذاری فایل</button>}
+      <span><i class="bi bi-paperclip ms-1"></i>فایل‌های پیوست <small class="text-muted fw-normal">(فقط تصویر JPG تا ۵۰۰ کیلوبایت)</small></span>
+      @if (a.edit || a.resolve) {<button class="btn btn-sm btn-outline-primary" (click)="pickAttach()" [disabled]="attachBusy"><i class="bi bi-upload ms-1"></i>بارگذاری تصویر</button>}
     </div><div class="card-body">
       @for (f of (d.attachments || []); track f.id) {
         <div class="d-flex align-items-center gap-2 border rounded px-2 py-1 mb-2 small">
@@ -76,10 +76,10 @@
           }
         </div>
       } @empty {
-        <p class="text-muted small mb-0">هنوز فایلی به این تسک پیوست نشده است. می‌توانید تصویر خطا، فایل لاگ یا مستندات را بارگذاری کنید.</p>
+        <p class="text-muted small mb-0">هنوز فایلی به این تسک پیوست نشده است. می‌توانید تصاویر JPG خطا را یکی‌یکی (هر کدام حداکثر ۵۰۰ کیلوبایت) بارگذاری کنید.</p>
       }
-      <input type="file" #attachInput class="d-none" (change)="uploadAttach($event)">
-      <input type="file" #replaceInput class="d-none" (change)="replaceAttach($event)">
+      <input type="file" #attachInput class="d-none" accept=".jpg,.jpeg,image/jpeg" (change)="uploadAttach($event)">
+      <input type="file" #replaceInput class="d-none" accept=".jpg,.jpeg,image/jpeg" (change)="replaceAttach($event)">
       @if (attachBusy) {<div class="small text-muted mt-2"><span class="spinner-border spinner-border-sm ms-1"></span>در حال بارگذاری…</div>}
     </div></div>
 

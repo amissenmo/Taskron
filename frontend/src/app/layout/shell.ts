@@ -5,6 +5,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { Subject, Subscription, debounceTime, distinctUntilChanged, filter, of, switchMap } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { AutoRefreshService } from '../core/auto-refresh.service';
 import { MetaService } from '../core/meta.service';
 import { MENU, NavSection, allowedSections } from '../core/nav';
 import { FaPipe } from '../shared/pipes';
@@ -12,7 +13,7 @@ import { FaPipe } from '../shared/pipes';
 @Component({ selector: 'app-shell', imports: [RouterOutlet, RouterLink, RouterLinkActive, FormsModule, FaPipe], templateUrl: './shell.html' })
 export class Shell implements OnInit, OnDestroy {
   auth = inject(AuthService); meta = inject(MetaService);
-  private doc = inject(DOCUMENT); private api = inject(ApiService); private router = inject(Router);
+  private doc = inject(DOCUMENT); private api = inject(ApiService); private router = inject(Router); private auto = inject(AutoRefreshService);
   dark = signal(localStorage.getItem('crm.theme') === 'dark');
 
   constructor() { this.applyTheme(); }
@@ -46,7 +47,10 @@ export class Shell implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.meta.load().catch(() => {});
-    this.poll(); this.timer = setInterval(() => this.poll(), 45000);
+    this.poll(); this.timer = setInterval(() => {
+      if (this.doc.visibilityState !== 'visible') return;
+      this.poll(); this.auto.tick();
+    }, 30000);
     this.subs.push(this.q$.pipe(debounceTime(250), distinctUntilChanged(),
       switchMap(q => q.trim().length < 2 ? of({ results: [] }) : this.api.get('tasks', { q, page_size: 8 })))
       .subscribe((r: any) => this.hits.set(r.results || [])));

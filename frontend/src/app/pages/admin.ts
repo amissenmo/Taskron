@@ -1,10 +1,12 @@
 import { DecimalPipe } from '@angular/common';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { AutoRefreshService } from '../core/auto-refresh.service';
 import { MetaService } from '../core/meta.service';
 import { ToastService } from '../core/toast.service';
 import { AgentPanel } from '../shared/agent-panel';
@@ -40,6 +42,7 @@ import { ExcelButton, FieldError, Loading, Modal, Pager } from '../shared/ui';
 export class Orgs implements OnInit {
   private api = inject(ApiService); private toast = inject(ToastService);
   items = signal<any[]>([]); form: any = null; err = '';
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => this.load());
   ngOnInit() { this.load(); }
   load() { this.api.get('orgs').subscribe(r => this.items.set(r)); }
   save() {
@@ -96,6 +99,7 @@ export class Units implements OnInit {
   private api = inject(ApiService); private toast = inject(ToastService);
   auth = inject(AuthService); meta = inject(MetaService);
   items = signal<any[]>([]); form: any = null; errors: any = null; err = ''; orgs: any[] = []; deletingId: number | null = null;
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => this.load());
   ngOnInit() { this.meta.load(); this.load(); if (this.auth.is('super_admin')) this.api.get('orgs').subscribe(o => this.orgs = o); }
   load() { this.api.get('units').subscribe(r => this.items.set(r)); }
   open(u?: any) {
@@ -184,6 +188,7 @@ export class Users implements OnInit {
   data = signal<any>(null); f: any = { q: '', role: '', active: '' }; form: any = null; errors: any = null; err = ''; orgs: any[] = []; units: any[] = [];
   jobTitles = signal<any[]>([]); titleMode = ''; editingTitle: any = null; newTitle = ''; titleBusy = false;
   roles = computed(() => this.meta.list('roles').filter(r => this.auth.is('super_admin') || !['super_admin', 'org_manager'].includes(r.value)));
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => this.load(this.data()?.page || 1));
   ngOnInit() { this.meta.load(); this.load(1); this.loadTitles(); if (this.auth.is('super_admin')) this.api.get('orgs').subscribe(o => this.orgs = o); }
   load(p: number) { this.api.get('users', { ...this.f, page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
   loadTitles() { this.api.get('job-titles').subscribe({ next: r => this.jobTitles.set(r || []), error: () => {} }); }
@@ -446,6 +451,9 @@ export class ApiExplorer implements OnInit {
   llm = signal<any>(null); llmResult = signal<any>(null); models = signal<string[]>([]); llmBusy = signal(false); modelPicker = signal(false);
   llmForm: any = { api_key: '', base_url: '', model: '' };
   health = signal<any>(null); healthBusy = signal(false); healthForm: any = { enabled: false, interval_minutes: 60 };
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
+    this.api.get('admin/api/health').subscribe({ next: (r: any) => this.health.set(r), error: () => {} });
+  });
   groupNames: Record<string, string> = { auth: 'احراز هویت', system: 'سیستم', notifications: 'اعلان', orgs: 'سازمان و واحد', users: 'کاربران', projects: 'پروژه', tasks: 'تسک و ارجاع',
     tickets: 'تیکت', mail: 'پیام', letters: 'نامه', reviews: 'بررسی سورس', followups: 'پیگیری', satisfaction: 'رضایت‌مندی', finance: 'مالی', reports: 'گزارش', agent: 'ایجنت', points: 'امتیاز و پاداش' };
   groups() {
@@ -628,6 +636,10 @@ export class AgentConsole implements OnInit {
   stats = signal<any>(null); data = signal<any>(null); f: any = { q: '', source: '', inactive: false, org: '' }; form: any = null;
   isSA = this.auth.is('super_admin');
   orgs: any[] = []; file: File | null = null; upOrg = ''; uploading = signal(false);
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
+    this.loadStats();
+    if (this.data()) this.load(this.data()?.page || 1);
+  });
   ngOnInit() {
     this.loadStats();
     if (this.isSA) this.api.get('orgs').subscribe(o => this.orgs = o); else this.f.org = '0';
@@ -685,6 +697,7 @@ export class AgentPage {}
 })
 export class Notifications implements OnInit {
   private api = inject(ApiService); private router = inject(Router); private toast = inject(ToastService); data = signal<any>(null);
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => this.load(this.data()?.page || 1));
   ngOnInit() { this.load(1); }
   load(p: number) { this.api.get('notifications', { page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
   read(n: any) {

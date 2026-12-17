@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -19,9 +20,31 @@ import (
 )
 
 const (
-	maxAttachSize = 10 << 20 // 10 MB per file
+	maxAttachSize = 500 << 10 // 500 KB per image
 	attachDir     = "uploads"
 )
+
+// readTaskImage accepts only real JPG images up to 500 KB.
+func readTaskImage(file multipart.File, hdr *multipart.FileHeader) ([]byte, error) {
+	ext := strings.ToLower(filepath.Ext(hdr.Filename))
+	if ext != ".jpg" && ext != ".jpeg" {
+		return nil, Bad("فرمت فایل مجاز نیست؛ فقط تصویر JPG قابل آپلود است.")
+	}
+	data, err := io.ReadAll(io.LimitReader(file, maxAttachSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) == 0 {
+		return nil, Bad("فایل خالی است.")
+	}
+	if len(data) > maxAttachSize {
+		return nil, Bad("حجم فایل بیش از ۵۰۰ کیلوبایت است.")
+	}
+	if http.DetectContentType(data) != "image/jpeg" {
+		return nil, Bad("فرمت فایل مجاز نیست؛ فقط تصویر JPG قابل آپلود است.")
+	}
+	return data, nil
+}
 
 // attachStore returns the directory where uploaded files are kept.
 func (s *Server) attachStore() string {
@@ -62,13 +85,17 @@ func (s *Server) taskUpload(w http.ResponseWriter, r *http.Request, u *User) err
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxAttachSize+(1<<20))
 	if err := r.ParseMultipartForm(maxAttachSize); err != nil {
-		return Bad("فایل خوانده نشد. حداکثر حجم هر فایل ۱۰ مگابایت است.")
+		return Bad("حجم فایل بیش از ۵۰۰ کیلوبایت است.")
 	}
 	file, hdr, err := r.FormFile("file")
 	if err != nil {
 		return Bad("فایلی انتخاب نشده است.")
 	}
 	defer file.Close()
+	data, err := readTaskImage(file, hdr)
+	if err != nil {
+		return err
+	}
 
 	kind := strings.TrimSpace(r.FormValue("kind"))
 	if kind != "resolution" {
@@ -76,38 +103,23 @@ func (s *Server) taskUpload(w http.ResponseWriter, r *http.Request, u *User) err
 	}
 	note := strings.TrimSpace(r.FormValue("note"))
 	original := safeFileName(hdr.Filename)
-	ext := strings.ToLower(filepath.Ext(original))
-	stored := fmt.Sprintf("%d_%d%s", t.ID, time.Now().UnixNano(), ext)
+	stored := fmt.Sprintf("%d_%d.jpg", t.ID, time.Now().UnixNano())
 
 	dir := s.attachStore()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	dst := filepath.Join(dir, stored)
-	out, err := os.Create(dst)
-	if err != nil {
+	if err := os.WriteFile(dst, data, 0o644); err != nil {
 		return err
 	}
-	written, copyErr := io.Copy(out, io.LimitReader(file, maxAttachSize))
-	out.Close()
-	if copyErr != nil {
-		os.Remove(dst)
-		return copyErr
-	}
-	if written == 0 {
-		os.Remove(dst)
-		return Bad("فایل خالی است.")
-	}
-	if written > maxAttachSize {
-		os.Remove(dst)
-		return Bad("حجم فایل بیش از ۱۰ مگابایت است.")
-	}
+	written := int64(len(data))
 
 	ctx := r.Context()
 	var id int64
 	if err := dbQueryRow(ctx, s.DB, `INSERT INTO task_attachments(task_id, uploader_id, filename, stored_name, content_type, size_bytes, kind, note)
 		VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/,?/*$5*/,?/*$6*/,?/*$7*/,?/*$8*/)`,
-		t.ID, u.ID, original, stored, hdr.Header.Get("Content-Type"), written, kind, note).Scan(&id); err != nil {
+		t.ID, u.ID, original, stored, "image/jpeg", written, kind, note).Scan(&id); err != nil {
 		os.Remove(dst)
 		return err
 	}
@@ -188,46 +200,35 @@ func (s *Server) taskAttachmentReplace(w http.ResponseWriter, r *http.Request, u
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxAttachSize+(1<<20))
 	if err := r.ParseMultipartForm(maxAttachSize); err != nil {
-		return Bad("فایل خوانده نشد. حداکثر حجم هر فایل ۱۰ مگابایت است.")
+		return Bad("حجم فایل بیش از ۵۰۰ کیلوبایت است.")
 	}
 	file, hdr, err := r.FormFile("file")
 	if err != nil {
 		return Bad("فایلی انتخاب نشده است.")
 	}
 	defer file.Close()
+	data, err := readTaskImage(file, hdr)
+	if err != nil {
+		return err
+	}
 	note := strings.TrimSpace(r.FormValue("note"))
 	if _, ok := r.MultipartForm.Value["note"]; !ok {
 		note = oldNote
 	}
 	original := safeFileName(hdr.Filename)
-	ext := strings.ToLower(filepath.Ext(original))
-	stored := fmt.Sprintf("%d_%d%s", t.ID, time.Now().UnixNano(), ext)
+	stored := fmt.Sprintf("%d_%d.jpg", t.ID, time.Now().UnixNano())
 	dir := s.attachStore()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	dst := filepath.Join(dir, stored)
-	out, err := os.Create(dst)
-	if err != nil {
+	if err := os.WriteFile(dst, data, 0o644); err != nil {
 		return err
 	}
-	written, copyErr := io.Copy(out, io.LimitReader(file, maxAttachSize))
-	out.Close()
-	if copyErr != nil {
-		os.Remove(dst)
-		return copyErr
-	}
-	if written == 0 {
-		os.Remove(dst)
-		return Bad("فایل خالی است.")
-	}
-	if written > maxAttachSize {
-		os.Remove(dst)
-		return Bad("حجم فایل بیش از ۱۰ مگابایت است.")
-	}
+	written := int64(len(data))
 	ctx := r.Context()
 	if _, err := dbExec(ctx, s.DB, `UPDATE task_attachments SET filename=?/*$1*/, stored_name=?/*$2*/, content_type=?/*$3*/, size_bytes=?/*$4*/, note=?/*$5*/ WHERE id=?/*$6*/ AND task_id=?/*$7*/`,
-		original, stored, hdr.Header.Get("Content-Type"), written, note, id, t.ID); err != nil {
+		original, stored, "image/jpeg", written, note, id, t.ID); err != nil {
 		os.Remove(dst)
 		return err
 	}

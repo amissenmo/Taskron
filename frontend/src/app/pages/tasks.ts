@@ -1,9 +1,11 @@
 import { Component, ElementRef, Input, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { AutoRefreshService } from '../core/auto-refresh.service';
 import { MetaService } from '../core/meta.service';
 import { ToastService } from '../core/toast.service';
 import { AgentPanel } from '../shared/agent-panel';
@@ -61,6 +63,7 @@ export class TaskList implements OnInit {
   f: any = {}; page = 1; more = false;
   params = signal<any>({});
   title = () => this.f.mine === 'inbox' ? 'کارتابل تسک‌های من' : 'جستجوی پیشرفته تسک‌ها';
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => this.load());
 
   ngOnInit() {
     this.meta.load();
@@ -304,6 +307,12 @@ export class TaskDetail implements OnInit {
   subDescriptions = computed(() => (this.d()?.subtasks || [])
     .filter((x: any) => x.sub_description)
     .map((x: any) => ({ key: x.key, title: x.title, description: x.sub_description })));
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
+    const typing = !!(this.comment.trim() || this.resolution.trim() || this.ref.note.trim() || this.subtaskForm.title.trim() || this.subtaskForm.description.trim());
+    if (this.attachBusy || this.resolveBusy || this.resolutionSaving || this.busy || this.subtaskBusy) return;
+    if (this.editingResolution || this.closeOpen || this.referOpen() || this.subtaskOpen() || typing) return;
+    this.load();
+  });
 
   ngOnInit() {
     this.meta.load();
@@ -334,6 +343,14 @@ export class TaskDetail implements OnInit {
   }
   pickAttach() { this.attachInput?.nativeElement.click(); }
   pickResolveFile() { this.resolveInput?.nativeElement.click(); }
+  private imageError(f: File): string {
+    if (!/\.(jpe?g)$/i.test(f.name) || (f.type && f.type.toLowerCase() !== 'image/jpeg')) {
+      return 'فرمت فایل مجاز نیست؛ فقط تصویر JPG قابل آپلود است.';
+    }
+    if (f.size === 0) return 'فایل خالی است.';
+    if (f.size > 500 * 1024) return 'حجم فایل نباید بیشتر از ۵۰۰ کیلوبایت باشد.';
+    return '';
+  }
   openAttach(f: any) {
     const taskKey = this.d()?.task?.key || this.key;
     if (!taskKey || !f?.id || this.openingAttachId() === f.id) return;
@@ -360,23 +377,31 @@ export class TaskDetail implements OnInit {
     });
   }
   uploadAttach(e: Event) {
-    const f = (e.target as HTMLInputElement).files?.[0];
-    if (!f) return;
+    const input = e.target as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = '';
+    if (!f || this.attachBusy) return;
+    const bad = this.imageError(f);
+    if (bad) { this.toast.show(bad, 'danger'); return; }
     this.attachBusy = true;
     const fd = new FormData(); fd.append('file', f); fd.append('kind', 'task');
     this.http.post(`/api/tasks/${this.key}/attachments`, fd).subscribe({
-      next: () => { this.attachBusy = false; this.toast.ok('فایل بارگذاری شد.'); this.load(); },
-      error: (err: any) => { this.attachBusy = false; this.toast.error(err?.error?.detail || 'بارگذاری فایل انجام نشد.'); },
+      next: () => { this.attachBusy = false; this.toast.ok('تصویر بارگذاری شد.'); this.load(); },
+      error: (err: any) => { this.attachBusy = false; this.toast.error(err, 'بارگذاری تصویر انجام نشد.'); },
     });
   }
   uploadResolveFile(e: Event) {
-    const f = (e.target as HTMLInputElement).files?.[0];
-    if (!f) return;
+    const input = e.target as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = '';
+    if (!f || this.resolveBusy) return;
+    const bad = this.imageError(f);
+    if (bad) { this.toast.show(bad, 'danger'); return; }
     this.resolveBusy = true;
     const fd = new FormData(); fd.append('file', f); fd.append('kind', 'resolution');
     this.http.post(`/api/tasks/${this.key}/attachments`, fd).subscribe({
-      next: () => { this.resolveBusy = false; this.toast.ok('فایل راه‌حل بارگذاری شد.'); this.load(); },
-      error: (err: any) => { this.resolveBusy = false; this.toast.error(err?.error?.detail || 'بارگذاری فایل انجام نشد.'); },
+      next: () => { this.resolveBusy = false; this.toast.ok('تصویر راه‌حل بارگذاری شد.'); this.load(); },
+      error: (err: any) => { this.resolveBusy = false; this.toast.error(err, 'بارگذاری تصویر انجام نشد.'); },
     });
   }
   removeAttach(f: any) {
@@ -392,13 +417,17 @@ export class TaskDetail implements OnInit {
     if (el) { el.value = ''; el.click(); }
   }
   replaceAttach(e: Event) {
-    const f = (e.target as HTMLInputElement).files?.[0];
+    const input = e.target as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = '';
     const target = this.replaceTarget;
     if (!f || !target) return;
+    const bad = this.imageError(f);
+    if (bad) { this.replaceTarget = null; this.toast.show(bad, 'danger'); return; }
     const fd = new FormData(); fd.append('file', f);
     this.http.put(`/api/tasks/${this.key}/attachments/${target.id}`, fd).subscribe({
-      next: () => { this.replaceTarget = null; this.toast.ok('فایل جایگزین شد.'); this.load(); },
-      error: (err: any) => { this.replaceTarget = null; this.toast.error(err?.error?.detail || 'جایگزینی فایل انجام نشد.'); },
+      next: () => { this.replaceTarget = null; this.toast.ok('تصویر جایگزین شد.'); this.load(); },
+      error: (err: any) => { this.replaceTarget = null; this.toast.error(err, 'جایگزینی تصویر انجام نشد.'); },
     });
   }
   startEditResolution() {

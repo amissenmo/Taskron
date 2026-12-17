@@ -1,7 +1,9 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
+import { AutoRefreshService } from '../core/auto-refresh.service';
 import { ToastService } from '../core/toast.service';
 import { FaPipe } from '../shared/pipes';
 import { Badge, Due, Modal, Pager, Stars } from '../shared/ui';
@@ -71,9 +73,14 @@ export class TaskStore implements OnInit {
   referOpen = signal(false); targets = signal<any>({ people: [], units: [] }); refTask: any = null;
   ref: any = { to_user: 0, to_unit: 0, note: '' }; pickQ = ''; showPick = false; selPerson: any = null;
   busy = false;
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
+    if (this.referOpen() || this.busy) return;
+    this.api.get('task-store', { ...this.f, page: this.page }).subscribe({ next: r => this.data.set(r), error: () => {} });
+  });
 
   ngOnInit() { this.load(1); }
   load(p: number) {
+    this.page = p;
     const params: any = { ...this.f, page: p };
     this.api.get('task-store', params).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) });
   }

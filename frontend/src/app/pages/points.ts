@@ -1,8 +1,10 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { AutoRefreshService } from '../core/auto-refresh.service';
 import { ToastService } from '../core/toast.service';
 import { FaPipe } from '../shared/pipes';
 import { Loading, Pager } from '../shared/ui';
@@ -56,6 +58,9 @@ export class Points implements OnInit {
   private api = inject(ApiService); private toast = inject(ToastService);
   data = signal<any>(null);
 
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
+    this.api.get('points', { page: this.data()?.page || 1 }).subscribe({ next: r => this.data.set(r), error: () => {} });
+  });
   ngOnInit() { this.load(1); }
   load(p: number) { this.api.get('points', { page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
   pct(a: number, b: number) { return b ? Math.min(100, Math.round(100 * a / b)) : 0; }

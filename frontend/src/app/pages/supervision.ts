@@ -1,8 +1,10 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { AutoRefreshService } from '../core/auto-refresh.service';
 import { MetaService } from '../core/meta.service';
 import { ToastService } from '../core/toast.service';
 import { JDateInput } from '../shared/jdate-input';
@@ -43,6 +45,10 @@ export class Letters implements OnInit {
   private api = inject(ApiService); private toast = inject(ToastService); private route = inject(ActivatedRoute);
   auth = inject(AuthService); meta = inject(MetaService);
   data = signal<any>(null); open = signal<any>(null); f: any = { q: '', status: '' }; form: any = null; errors: any = null; note = '';
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
+    if (this.form || this.open()) return;
+    this.api.get('letters', { ...this.f, page: this.data()?.page || 1 }).subscribe({ next: r => this.data.set(r), error: () => {} });
+  });
   ngOnInit() { this.meta.load(); this.f.status = this.route.snapshot.queryParamMap.get('status') || ''; this.load(1); }
   load(p: number) { this.api.get('letters', { ...this.f, page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
   view(id: number) { this.note = ''; this.api.get(`letters/${id}`).subscribe({ next: r => this.open.set(r), error: e => this.toast.error(e) }); }
@@ -81,6 +87,10 @@ export class Reviews implements OnInit {
   private api = inject(ApiService); private toast = inject(ToastService); private route = inject(ActivatedRoute);
   meta = inject(MetaService);
   data = signal<any>(null); f: any = { status: '' }; form: any = null; decide: any = null; errors: any = null;
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
+    if (this.form || this.decide) return;
+    this.api.get('reviews', { ...this.f, page: this.data()?.page || 1 }).subscribe({ next: r => this.data.set(r), error: () => {} });
+  });
   ngOnInit() { this.meta.load(); this.f.status = this.route.snapshot.queryParamMap.get('status') || ''; this.load(1); const t = this.route.snapshot.queryParamMap.get('task'); if (t) this.openForm(t); }
   load(p: number) { this.api.get('reviews', { ...this.f, page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
   openForm(task = '') { this.errors = null; this.form = { title: '', repo_url: '', task_key: task, description: '' }; }
@@ -147,6 +157,10 @@ export class Followups implements OnInit {
   meta = inject(MetaService);
   data = signal<any>(null); f: any = { status: '', severity: '' }; form: any = null; managers: any[] = [];
   notesFor: any = null; notes: any[] = []; note = ''; noteStatus = ''; savingNote = false; notesLoading = false;
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
+    if (this.form || this.notesFor || this.savingNote) return;
+    this.api.get('followups', { ...this.f, page: this.data()?.page || 1 }).subscribe({ next: r => this.data.set(r), error: () => {} });
+  });
   ngOnInit() {
     this.meta.load();
     const qp0 = this.route.snapshot.queryParamMap;

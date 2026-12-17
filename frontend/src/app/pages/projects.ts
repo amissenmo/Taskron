@@ -1,9 +1,11 @@
 import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup, moveItemInArray, transferArrayItem } from '@angular/cdk/drag-drop';
 import { Component, Input, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { AutoRefreshService } from '../core/auto-refresh.service';
 import { MetaService } from '../core/meta.service';
 import { ToastService } from '../core/toast.service';
 import { JDateInput } from '../shared/jdate-input';
@@ -63,6 +65,10 @@ export class Projects implements OnInit {
   auth = inject(AuthService); meta = inject(MetaService);
   items = signal<any[]>([]); f: any = { q: '', status: '' };
   form: any = null; errors: any = null; err = ''; managers: any[] = []; customers: any[] = []; orgs: any[] = [];
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
+    if (this.form) return;
+    this.api.get('projects', this.f).subscribe({ next: r => this.items.set(r), error: () => {} });
+  });
   ngOnInit() { this.meta.load(); this.load(); }
   load() { this.api.get('projects', this.f).subscribe({ next: r => this.items.set(r), error: e => this.toast.error(e) }); }
   open(p?: any) {
@@ -108,6 +114,7 @@ export class Projects implements OnInit {
     <div class="col-b" cdkDropList [id]="c.value" [cdkDropListData]="c" (cdkDropListDropped)="drop($event)" [cdkDropListEnterPredicate]="canEnter">
       @for (t of c.tasks; track t.id) {
       <div class="kcard clickable-block" cdkDrag [cdkDragData]="t" [cdkDragDisabled]="!canDrag(t)" [class.locked]="!canDrag(t)"
+           (cdkDragStarted)="dragging = true" (cdkDragEnded)="dragEnded()"
            [routerLink]="['/tasks', t.key]" [attr.title]="'باز کردن ' + t.key">
         <div class="d-flex justify-content-between"><span class="mono small">{{ t.key }}</span><span class="small pr-{{ t.priority }}">{{ t.priority_label }}</span></div>
         <div class="t text-dark">{{ t.title }}</div>
@@ -124,12 +131,18 @@ export class Board implements OnInit {
   private api = inject(ApiService); private toast = inject(ToastService); private route = inject(ActivatedRoute);
   auth = inject(AuthService); meta = inject(MetaService);
   data = signal<any>(null); f: any = { q: '', assignee: '', priority: '' };
+  dragging = false; private droppedAt = 0;
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
+    if (this.dragging || Date.now() - this.droppedAt < 4000) return;
+    this.load(true);
+  });
   ngOnInit() { this.meta.load(); this.load(); }
-  load() {
+  load(silent = false) {
     const projectId = this.id || this.route.snapshot.paramMap.get('id') || '';
     if (!projectId) return;
-    this.api.get(`projects/${projectId}/board`, this.f).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) });
+    this.api.get(`projects/${projectId}/board`, this.f).subscribe({ next: r => this.data.set(r), error: e => { if (!silent) this.toast.error(e); } });
   }
+  dragEnded() { this.dragging = false; this.droppedAt = Date.now(); }
   canDrag = (t: any) => this.data()?.can_manage || t.assignee_id === this.data()?.me;
   canEnter = (drag: CdkDrag<any>, drop: CdkDropList<any>) => {
     if (this.data()?.can_manage) return true;
@@ -141,9 +154,10 @@ export class Board implements OnInit {
     if (from === to) { if (!this.data().can_manage) return; moveItemInArray(to.tasks, e.previousIndex, e.currentIndex); }
     else transferArrayItem(from.tasks, to.tasks, e.previousIndex, e.currentIndex);
     const old = t.status; t.status = to.value;
+    this.droppedAt = Date.now();
     this.api.post(`tasks/${t.key}/status`, { status: to.value, order: to.tasks.map((x: any) => x.key) }).subscribe({
-      next: () => { if (old !== to.value) this.toast.ok(`${t.key} به «${to.label}» منتقل شد.`); this.load(); },
-      error: err => { t.status = old; this.toast.error(err); this.load(); },
+      next: () => { if (old !== to.value) this.toast.ok(`${t.key} به «${to.label}» منتقل شد.`); this.droppedAt = Date.now(); this.load(); },
+      error: err => { t.status = old; this.toast.error(err); this.droppedAt = Date.now(); this.load(); },
     });
   }
 }

@@ -1,9 +1,11 @@
 import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Chart, registerables } from 'chart.js';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { AutoRefreshService } from '../core/auto-refresh.service';
 import { MetaService } from '../core/meta.service';
 import { ToastService } from '../core/toast.service';
 import { JDateInput } from '../shared/jdate-input';
@@ -61,6 +63,9 @@ Chart.defaults.font.family = 'Vazirmatn, Tahoma, sans-serif';
 export class Satisfaction implements OnInit {
   private api = inject(ApiService); private toast = inject(ToastService);
   data = signal<any>(null); f: any = { score: '', from: '', to: '' };
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
+    this.api.get('satisfaction', { ...this.f, page: this.data()?.page || 1 }).subscribe({ next: r => this.data.set(r), error: () => {} });
+  });
   ngOnInit() { this.load(1); }
   load(p: number) { this.api.get('satisfaction', { ...this.f, page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
 }
@@ -110,6 +115,10 @@ export class Payments implements OnInit {
   data = signal<any>(null); f: any = { q: '', status: '', from: '', to: '' };
   form: any = null; errors: any = null; err = ''; customers: any[] = []; projects: any[] = [];
   private route = inject(ActivatedRoute);
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
+    if (this.form) return;
+    this.api.get('payments', { ...this.f, page: this.data()?.page || 1 }).subscribe({ next: r => this.data.set(r), error: () => {} });
+  });
   ngOnInit() { this.meta.load(); this.f.status = this.route.snapshot.queryParamMap.get('status') || ''; this.load(1); }
   load(p: number) { this.api.get('payments', { ...this.f, page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
   openForm() {

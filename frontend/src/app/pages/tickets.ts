@@ -1,8 +1,10 @@
 import { Component, Input, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { AutoRefreshService } from '../core/auto-refresh.service';
 import { MetaService } from '../core/meta.service';
 import { ToastService } from '../core/toast.service';
 import { AgentPanel } from '../shared/agent-panel';
@@ -47,6 +49,9 @@ export class Tickets implements OnInit {
   data = signal<any>(null); f: any = { q: '', status: '', priority: '', box: '', from: '', to: '' };
   boxes = [{ v: '', l: 'همه' }, { v: 'open', l: 'باز' }, { v: 'unassigned', l: 'بدون کارشناس' }, { v: 'mine', l: 'تیکت‌های من' }];
   get canCreate() { return !!this.auth.user(); }
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
+    this.api.get('tickets', { ...this.f, page: this.data()?.page || 1 }).subscribe({ next: r => this.data.set(r), error: () => {} });
+  });
   ngOnInit() { this.meta.load(); this.f.box = this.route.snapshot.queryParamMap.get('box') || ''; this.load(1); }
   load(p: number) { this.api.get('tickets', { ...this.f, page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
   openTicket(ticket: any, event: Event) {
@@ -155,6 +160,10 @@ export class TicketDetail implements OnInit {
   auth = inject(AuthService); meta = inject(MetaService);
   d = signal<any>(null); reply = ''; internal = false; score = 0; rateComment = ''; assignee = 0; staff: any[] = [];
   closeOpen = false; resolution = ''; toTaskOpen = false; referTo = 0; referPeople: any[] = []; sending = false;
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
+    if (this.closeOpen || this.toTaskOpen || this.sending || this.reply.trim() || this.rateComment.trim()) return;
+    this.load(true);
+  });
   ngOnInit() {
     this.meta.load(); this.load();
     if (this.auth.can('tickets_desk')) {
@@ -162,7 +171,7 @@ export class TicketDetail implements OnInit {
       this.api.get('people', { role: ['supervisor', 'project_manager'] }).subscribe({ next: p => this.referPeople = p || [], error: () => {} });
     }
   }
-  load() { this.api.get(`tickets/${this.id}`).subscribe({ next: (r: any) => { this.d.set(r); this.assignee = r.ticket.assignee_id || 0; }, error: e => this.toast.error(e) }); }
+  load(silent = false) { this.api.get(`tickets/${this.id}`).subscribe({ next: (r: any) => { this.d.set(r); this.assignee = r.ticket.assignee_id || 0; }, error: e => { if (!silent) this.toast.error(e); } }); }
   send() {
     if (!this.reply.trim() || this.sending) return;
     this.sending = true;
@@ -225,6 +234,12 @@ export class Mail implements OnInit {
   data = signal<any>(null); open = signal<any>(null); box = 'inbox'; q = '';
   boxes = [{ v: 'inbox', l: 'دریافتی' }, { v: 'sent', l: 'ارسالی' }, { v: 'archive', l: 'بایگانی' }];
   form: any = null; people: any[] = []; errors: any = null; err = '';
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
+    if (this.form) return;
+    this.api.get('mail', { box: this.box, q: this.q, page: this.data()?.page || 1 }).subscribe({ next: r => this.data.set(r), error: () => {} });
+    const openId = this.open()?.mail?.id;
+    if (openId) this.api.get(`mail/${openId}`).subscribe({ next: r => this.open.set(r), error: () => {} });
+  });
   ngOnInit() { this.load(1); this.api.get('people').subscribe({ next: p => this.people = p || [], error: () => {} }); }
   load(p: number) { this.api.get('mail', { box: this.box, q: this.q, page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
   view(id: number) {
