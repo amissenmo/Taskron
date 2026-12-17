@@ -30,8 +30,8 @@ import { FaPipe } from './pipes';
       @if (vote) {<div class="mt-2">
         <label class="form-label small mb-1">توضیحات (اختیاری): {{ vote === -1 ? 'اگر به روش دیگری حل شد، بنویسید چطور؛ ایجنت دفعه بعد همین را پیشنهاد می‌دهد.' : 'نکته تکمیلی برای همکاران بعدی' }}</label>
         <textarea class="form-control form-control-sm" rows="3" [(ngModel)]="comment"></textarea>
-        <button class="btn btn-sm btn-primary mt-2" (click)="send()" [disabled]="sending">ثبت بازخورد</button>
-        @if (sent) {<span class="small text-success me-2"><i class="bi bi-check2"></i> ثبت شد</span>}
+        <button class="btn btn-sm btn-primary mt-2" (click)="send()" [disabled]="sending()">ثبت بازخورد</button>
+        @if (sent()) {<span class="small text-success me-2"><i class="bi bi-check2"></i> ثبت شد</span>}
       </div>}
     }
   </div></div>`,
@@ -43,23 +43,24 @@ export class AgentPanel implements OnInit {
   @Input() free = false;
   private api = inject(ApiService); private toast = inject(ToastService);
   res = signal<any>(null); busy = signal(false);
-  query = ''; vote = 0; comment = ''; sending = false; sent = false;
+  query = ''; vote = 0; comment = ''; sending = signal(false); sent = signal(false);
 
   ngOnInit() { this.free = this.free || this.targetType === 'free'; }
   ask() {
     if (this.free && !this.query.trim()) { this.toast.show('ابتدا مشکل را بنویسید.', 'warning'); return; }
-    this.busy.set(true); this.vote = 0; this.comment = ''; this.sent = false;
+    this.busy.set(true); this.vote = 0; this.comment = ''; this.sent.set(false);
     this.api.post('agent/suggest', { target_type: this.targetType, target_key: this.targetKey, target_id: this.targetId, query: this.query }).subscribe({
       next: r => { this.res.set(r); this.busy.set(false); },
       error: e => { this.busy.set(false); this.toast.error(e); },
     });
   }
-  setVote(v: number) { this.vote = v; this.sent = false; if (v === 1) this.send(); }
+  setVote(v: number) { this.vote = v; this.sent.set(false); if (v === 1) this.send(); }
   send() {
-    this.sending = true;
+    if (this.sending() || !this.vote) return;
+    this.sending.set(true);
     this.api.post('agent/feedback', { suggestion_id: this.res().suggestion_id, vote: this.vote, comment: this.comment }).subscribe({
-      next: (r: any) => { this.sending = false; this.sent = true; this.toast.ok(r.detail); },
-      error: e => { this.sending = false; this.toast.error(e); },
+      next: (r: any) => { this.sending.set(false); this.sent.set(true); this.toast.ok(r.detail); },
+      error: e => { this.sending.set(false); this.toast.error(e); },
     });
   }
 }
