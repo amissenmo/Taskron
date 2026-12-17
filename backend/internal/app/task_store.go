@@ -53,7 +53,7 @@ func (s *Server) taskStore(w http.ResponseWriter, r *http.Request, u *User) erro
 	}
 
 	people, _ := s.list(ctx, `SELECT u.id, u.full_name AS name, u.role, u.unit_id, un.name AS unit,
-		(SELECT count(*) FROM tasks x WHERE x.assignee_id=u.id AND x.status NOT IN ('done','rejected')) AS load
+		(SELECT count(*) FROM tasks x WHERE x.assignee_id=u.id AND x.status NOT IN ('done','rejected')) AS open_tasks
 		FROM users u LEFT JOIN units un ON un.id=u.unit_id
 		WHERE u.active AND u.role NOT IN ('customer','super_admin') AND (?/*$1*/=0 OR u.org_id=?/*$1*/)
 		ORDER BY u.full_name LIMIT 300`, org)

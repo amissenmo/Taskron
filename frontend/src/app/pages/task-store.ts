@@ -55,7 +55,7 @@ import { Badge, Due, Modal, Pager, Stars } from '../shared/ui';
       <button class="btn btn-outline-secondary" type="button" (click)="showPick = !showPick"><i class="bi bi-chevron-down"></i></button>
     </div>
     @if (showPick) {<div class="pick-list">
-      @for (p of filteredPeople(); track p.id) {<button type="button" [class.sel]="selPerson?.id === p.id" (click)="choosePerson(p)"><b>{{ p.name }}</b><span class="u"> · {{ p.role_label }}@if (p.unit) { · {{ p.unit }}} · {{ p.load | fa }} تسک باز</span></button>}
+      @for (p of filteredPeople(); track p.id) {<button type="button" [class.sel]="selPerson?.id === p.id" (click)="choosePerson(p)"><b>{{ p.name }}</b><span class="u"> · {{ p.role_label }}@if (p.unit) { · {{ p.unit }}} · {{ p.open_tasks | fa }} تسک باز</span></button>}
       @empty {<div class="p-2 small text-muted">فردی یافت نشد.</div>}
     </div>}
   </div>

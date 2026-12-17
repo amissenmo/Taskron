@@ -169,14 +169,14 @@
         @if (ref.to_unit && !pickQ.trim()) {<div class="pick-head">کارکنان {{ unitLabel(ref.to_unit) || 'این واحد' }} · {{ unitStaff().length | fa }} نفر</div>}
         @for (p of filteredPeople(); track p.id) {
           <button type="button" [class.sel]="selPerson?.id === p.id" (click)="choosePerson(p)"><b>{{ p.name }}</b>
-            <span class="u"> · {{ p.role_label }}@if (p.unit) { · {{ p.unit }}} · {{ p.load | fa }} تسک باز</span></button>
+            <span class="u"> · {{ p.role_label }}@if (p.unit) { · {{ p.unit }}} · {{ p.open_tasks | fa }} تسک باز</span></button>
         } @empty {<div class="p-2 small text-muted">فردی با این نام پیدا نشد.</div>}
       </div>
     }
   </div>
   @if (selPerson) {
     <div class="unit-hint mt-2"><i class="bi bi-building ms-1"></i>واحد این فرد: <b>{{ selPerson.unit || 'بدون واحد' }}</b>
-      <span class="text-muted"> · {{ selPerson.role_label }} · {{ selPerson.load | fa }} تسک باز · در فیلد واحد هم انتخاب شد</span></div>
+      <span class="text-muted"> · {{ selPerson.role_label }} · {{ selPerson.open_tasks | fa }} تسک باز · در فیلد واحد هم انتخاب شد</span></div>
   }
 
   @if (targets().units.length) {

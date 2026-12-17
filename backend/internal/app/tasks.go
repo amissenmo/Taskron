@@ -769,7 +769,7 @@ func (s *Server) referTargets(w http.ResponseWriter, r *http.Request, u *User) e
 		roles = []string{SV, PM}
 	}
 	people, err := s.list(r.Context(), `SELECT u.id, u.full_name AS name, u.role, u.unit_id, un.name AS unit,
-		(SELECT count(*) FROM tasks x WHERE x.assignee_id=u.id AND x.status NOT IN ('done','rejected')) AS load
+		(SELECT count(*) FROM tasks x WHERE x.assignee_id=u.id AND x.status NOT IN ('done','rejected')) AS open_tasks
 		FROM users u LEFT JOIN units un ON un.id=u.unit_id WHERE u.active AND u.org_id=?/*$1*/ AND u.role IN (?/*$2*/) AND u.id<>?/*$3*/ ORDER BY u.role, u.full_name`, t.OrgID, roles, u.ID)
 	if err != nil {
 		return err
