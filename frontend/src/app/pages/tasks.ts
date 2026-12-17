@@ -94,7 +94,7 @@ export class TaskList implements OnInit {
 
 // ---------------------------------------------------------------- create / edit / subtask
 @Component({
-  selector: 'app-task-form', imports: [FormsModule, RouterLink, JDateInput, FieldError, FaPipe],
+  selector: 'app-task-form', imports: [FormsModule, RouterLink, JDateInput, FieldError, Stars, FaPipe],
   template: `
 <div class="page-head"><div><h1>{{ heading }}</h1>
   @if (parentKey) {<div class="sub">زیرتسکِ <a [routerLink]="['/tasks', parentKey]" class="mono">{{ parentKey }}</a></div>}
@@ -110,6 +110,10 @@ export class TaskList implements OnInit {
   <div class="col-md-3 col-6"><label class="form-label">نوع</label><select class="form-select" name="type" [(ngModel)]="m.type" [disabled]="key && !canEdit">@for (s of meta.list('task_types'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
   <div class="col-md-3 col-6"><label class="form-label">اولویت</label><select class="form-select" name="priority" [(ngModel)]="m.priority" [disabled]="key && !canEdit">@for (s of meta.list('priorities'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
   @if (key && auth.can('tasks_manage')) {<div class="col-md-3 col-6"><label class="form-label">وضعیت</label><select class="form-select" name="status" [(ngModel)]="m.status"><option value="">بدون تغییر</option>@for (s of meta.list('task_statuses'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>}
+  @if (!key || auth.can('tasks_manage')) {<div class="col-md-3 col-6"><label class="form-label">امتیاز تسک (ستاره طلایی)</label>
+    <app-stars [value]="m.rating || 0" [editable]="true" (pick)="m.rating = $event" />
+    @if (m.rating) {<button type="button" class="btn btn-sm btn-link p-0 small" (click)="m.rating = 0">پاک کردن امتیاز</button>}
+  </div>}
   <div class="col-md-4"><label class="form-label">موضوع (برای جستجو و ایجنت)</label><input class="form-control" name="category" [(ngModel)]="m.category" list="cats2" placeholder="مثلاً: پرداخت، ورود، گزارش" [disabled]="key && !canEdit">
     <datalist id="cats2">@for (c of cats; track c.name) {<option [value]="c.name"></option>}</datalist></div>
   @if (!auth.is('customer')) {
@@ -245,14 +249,13 @@ export class TaskForm implements OnInit {
     if (this.key) {
       delete body.subtasks;
       delete body.subtask_details;
-      delete body.rating;
       delete body.resolution;
       if (this.canEdit) {
         body.subtask_updates = this.existingSubtasks.map((s: any) => ({
           id: +s.id, title: s.title, description: s.description || '',
         }));
       }
-      if (!this.auth.can('tasks_manage')) delete body.status;
+      if (!this.auth.can('tasks_manage')) { delete body.status; delete body.rating; }
     }
     const req = this.key ? this.api.patch(`tasks/${this.key}`, body) : this.api.post('tasks', body);
     req.subscribe({
