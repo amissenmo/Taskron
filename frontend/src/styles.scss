@@ -8,7 +8,7 @@ html,body{font-family:Vazirmatn,Tahoma,sans-serif;background:var(--bg);color:#1f
 a{color:var(--brand);text-decoration:none}
 .sidebar{position:fixed;top:0;right:0;bottom:0;width:250px;background:var(--navy);color:#cbd5e1;overflow-y:auto;z-index:1030;transition:transform .2s ease}
 .sidebar .brand{padding:18px 18px 14px;border-bottom:1px solid rgba(255,255,255,.08);text-align:center}
-.sidebar .brand-logo{display:block;max-height:36px;width:auto;object-fit:contain;margin:0 auto 8px}
+.sidebar .brand-logo{display:block;max-height:36px;width:auto;object-fit:contain;margin:0 auto 8px;filter:brightness(0) invert(1)}
 .sidebar .brand b{color:#fff;font-size:14.5px;display:block}
 .sidebar .brand small{display:block;color:#a9bdd6;font-size:11.5px;line-height:1.55}
 .sidebar .sect{padding:14px 18px 4px;font-size:11px;color:#7d93b2}
@@ -18,7 +18,7 @@ a{color:var(--brand);text-decoration:none}
 .sidebar a.nav-i i{font-size:16px;opacity:.85}
 .sidebar-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:1025}
 .sidebar.collapsed{transform:translateX(100%)}
-.main{margin-right:250px;min-height:100vh;transition:margin-right .2s ease}
+.main{margin-right:250px;min-height:100vh;min-width:0;transition:margin-right .2s ease}
 .main.collapsed{margin-right:0}
 .crumbs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 24px 0;font-size:12px;color:var(--muted)}
 .crumbs a{color:var(--brand)}
@@ -125,7 +125,7 @@ html[data-theme="dark"] .btn-primary{background:#2f6fb8;border-color:#2f6fb8;col
 .search-pop{position:absolute;top:42px;right:0;left:0;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 30px rgba(15,42,74,.12);z-index:50}
 .search-pop a{display:block;padding:8px 12px;border-bottom:1px solid #f1f4f8;color:#1f2937}
 .search-pop a:hover{background:#f5f8fc}
-.content{padding:24px}
+.content{padding:24px;min-width:0}
 .page-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;flex-wrap:wrap}
 .page-head h1{font-size:19px;font-weight:700;color:var(--navy);margin:0}
 .page-head .sub{color:var(--muted);font-size:12.5px;margin-top:3px}
@@ -267,6 +267,9 @@ a.card.kpi:hover .v{color:var(--brand)}
   .login-card{border:0;box-shadow:none;padding:8px 2px;max-width:440px}
 }
 @media(max-width:767px){
+  .topbar{height:auto;min-height:60px;flex-wrap:wrap;row-gap:8px;padding:8px 10px}
+  .topbar .search{order:1;flex:1 0 100%;width:100%;max-width:none}
+  .topbar .me-auto{min-width:0}
   .content{padding:12px}
   .back-top{padding:4px 10px;font-size:11.5px}
   .page-head{margin-bottom:14px;gap:10px}
@@ -278,7 +281,7 @@ a.card.kpi:hover .v{color:var(--brand)}
   .kpi .l{font-size:11.5px}
   .kpi .v{font-size:20px}
   .kpi .i{width:36px;height:36px;font-size:17px;border-radius:9px}
-  .card table{display:block;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
+  .card table{display:block;max-width:100%;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
   .card table thead th,.card table td{white-space:nowrap}
   .card-header{padding:10px 12px;font-size:13px}
   .card-body{padding:12px}
