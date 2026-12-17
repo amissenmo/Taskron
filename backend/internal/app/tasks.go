@@ -195,7 +195,7 @@ func taskActions(u *User, t *taskRow) H {
 	mgr := u.IsManager()
 	creatorNew := is(t.CreatorID, u.ID) && t.Status == "new"
 	devSubtaskWork := u.Role == DEV && t.ParentID != nil
-	canWork := is(t.AssigneeID, u.ID) || devSubtaskWork
+	canWork := u.Role != CUS && (is(t.AssigneeID, u.ID) || is(t.HolderID, u.ID) || devSubtaskWork)
 	statuses := []string{}
 	switch {
 	case mgr:

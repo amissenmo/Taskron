@@ -217,10 +217,12 @@ export class TaskDetail implements OnInit {
   auth = inject(AuthService); meta = inject(MetaService);
   d = signal<any>(null);
   comment = ''; internal = false; resolution = ''; spent: number | null = null;
+  mentionPeople: any[] = []; mentionOpen = false; mentionQuery = '';
   attachBusy = false; resolveBusy = false;
   openingAttachId = signal<number | string | null>(null);
   @ViewChild('attachInput') attachInput?: ElementRef<HTMLInputElement>;
   @ViewChild('resolveInput') resolveInput?: ElementRef<HTMLInputElement>;
+  @ViewChild('commentInput') commentInput?: ElementRef<HTMLTextAreaElement>;
   referOpen = signal(false); targets = signal<any>({ people: [], units: [] }); ref: any = { to_user: 0, to_unit: 0, note: '' };
   subtaskOpen = signal(false); subtaskBusy = false; subtaskPeople: any[] = [];
   subtaskForm: any = { title: '', description: '', assignee_id: 0 };
@@ -232,7 +234,14 @@ export class TaskDetail implements OnInit {
     .filter((x: any) => x.sub_description)
     .map((x: any) => ({ key: x.key, title: x.title, description: x.sub_description })));
 
-  ngOnInit() { this.meta.load(); this.load(); }
+  ngOnInit() {
+    this.meta.load();
+    this.load();
+    this.api.get('people').subscribe({
+      next: people => this.mentionPeople = people || [],
+      error: () => {},
+    });
+  }
   ngOnChanges() { if (this.d()) this.load(); }
   load() {
     this.api.get(`tasks/${this.key}`).subscribe({
@@ -314,6 +323,46 @@ export class TaskDetail implements OnInit {
     if (!this.comment.trim()) return;
     this.api.post(`tasks/${this.key}/comments`, { body: this.comment, internal: this.internal }).subscribe({
       next: () => { this.comment = ''; this.internal = false; this.load(); }, error: e => this.toast.error(e) });
+  }
+  onCommentInput(e: Event) {
+    const el = e.target as HTMLTextAreaElement;
+    const before = el.value.slice(0, el.selectionStart);
+    const match = /(?:^|\s)@([^\s@]*)$/.exec(before);
+    if (!match) {
+      this.mentionOpen = false;
+      this.mentionQuery = '';
+      return;
+    }
+    this.mentionQuery = match[1].toLowerCase();
+    this.mentionOpen = true;
+  }
+  mentionMatches() {
+    const q = this.mentionQuery.trim().toLowerCase();
+    if (!q) return this.mentionPeople.slice(0, 40);
+    return this.mentionPeople.filter(p =>
+      (p.name || '').toLowerCase().includes(q) ||
+      (p.username || '').toLowerCase().includes(q)
+    ).slice(0, 40);
+  }
+  insertMention(p: any) {
+    const el = this.commentInput?.nativeElement;
+    const username = p.username || '';
+    if (!username) return;
+    if (el) {
+      const before = el.value.slice(0, el.selectionStart);
+      const start = before.lastIndexOf('@');
+      const after = el.value.slice(el.selectionStart);
+      this.comment = el.value.slice(0, start) + '@' + username + ' ' + after;
+      this.mentionOpen = false;
+      this.mentionQuery = '';
+      setTimeout(() => {
+        el.focus();
+        el.selectionStart = el.selectionEnd = start + username.length + 2;
+      });
+    } else {
+      this.comment += '@' + username + ' ';
+      this.mentionOpen = false;
+    }
   }
   openSubtask() {
     this.subtaskForm = { title: '', description: '', assignee_id: 0 };
