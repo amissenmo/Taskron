@@ -241,7 +241,10 @@ func (s *Server) taskGet(w http.ResponseWriter, r *http.Request, u *User) error 
 	if t.ParentID != nil {
 		m["parent"], _ = s.one(ctx, `SELECT id, key, title, status FROM tasks WHERE id=?/*$1*/`, *t.ParentID)
 	}
-	subs, _ := s.list(ctx, "SELECT "+taskCols+", t.description, t.sub_description, t.resolution "+taskJoins+" WHERE t.parent_id=?/*$1*/ ORDER BY t.id", t.ID)
+	subs, err := s.list(ctx, "SELECT "+taskCols+", t.description, t.sub_description, t.resolution "+taskJoins+" WHERE t.parent_id=?/*$1*/ ORDER BY t.id", t.ID)
+	if err != nil {
+		return err
+	}
 	for _, x := range subs {
 		labelTask(x)
 	}

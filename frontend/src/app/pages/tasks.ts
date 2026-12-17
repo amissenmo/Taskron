@@ -99,7 +99,9 @@ export class TaskList implements OnInit {
 <div class="page-head"><div><h1>{{ heading }}</h1>
   @if (parentKey) {<div class="sub">زیرتسکِ <a [routerLink]="['/tasks', parentKey]" class="mono">{{ parentKey }}</a></div>}
   @if (auth.is('customer') && !parentKey && !key) {<div class="sub">درخواست شما برای ناظر سازمان ارسال می‌شود تا به بخش مربوط ارجاع شود.</div>}</div></div>
-<div class="card" style="max-width:900px"><div class="card-body">
+@if (key && loadingTask) {<div class="alert alert-info py-2 small" role="status">در حال بارگذاری همهٔ مشخصات تسک…</div>}
+@if (key && taskLoadFailed) {<div class="alert alert-danger py-2 small" role="alert">{{ err }}</div>}
+<div class="card" style="max-width:900px" [class.d-none]="key && (loadingTask || taskLoadFailed)"><div class="card-body">
 <form (ngSubmit)="save()" class="row g-3">
   @if (err) {<div class="col-12"><div class="alert alert-danger py-2 small mb-0">{{ err }}</div></div>}
   <div class="col-12"><label class="form-label">عنوان</label><input class="form-control" name="title" [(ngModel)]="m.title" [disabled]="key && !canEdit"><app-ferr [errors]="errors" name="title" /></div>
@@ -131,7 +133,7 @@ export class TaskList implements OnInit {
       <div class="col-12">
         <label class="form-label">زیرتسک‌های مرتبط</label>
         @for (s of existingSubtasks; track s.id) {
-          <details class="border rounded-3 mb-2">
+          <details open class="border rounded-3 mb-2">
             <summary class="p-2 fw-semibold"><span class="mono">{{ s.key }}</span> · {{ s.title }}</summary>
             <div class="row g-2 p-3">
               <div class="col-12"><label class="form-label small">عنوان</label><input class="form-control form-control-sm" [name]="'sub-title-' + s.id" [(ngModel)]="s.title"></div>
@@ -171,7 +173,7 @@ export class TaskList implements OnInit {
       <div class="small text-muted">می‌توانید کار را به چند زیرتسک بشکنید؛ همه نقش‌ها امکان تعریف زیرتسک دارند.</div>
     }
   </div>}
-  <div class="col-12 d-flex gap-2"><button class="btn btn-primary" [disabled]="busy">{{ key ? 'ذخیره تغییرات' : (auth.is('customer') ? 'ثبت و ارسال به ناظر' : 'ثبت تسک') }}</button>
+  <div class="col-12 d-flex gap-2"><button class="btn btn-primary" [disabled]="busy || loadingTask || taskLoadFailed">{{ key ? 'ذخیره تغییرات' : (auth.is('customer') ? 'ثبت و ارسال به ناظر' : 'ثبت تسک') }}</button>
     <a class="btn btn-light" [routerLink]="key ? ['/tasks', key] : (parentKey ? ['/tasks', parentKey] : ['/tasks'])">انصراف</a></div>
 </form></div></div>`,
 })
@@ -182,7 +184,7 @@ export class TaskForm implements OnInit {
   m: any = { title: '', type: 'task', priority: 'medium', rating: 0, category: '', project_id: 0, assignee_id: 0, refer_to_id: 0, due_date: '', estimate_hours: null, spent_hours: 0, resolution: '', description: '', ticket_id: 0, subtasks: [''] };
   projects: any[] = []; people: any[] = []; cats: any[] = []; referTargets: any[] = [];
   existingSubtasks: any[] = [];
-  parentKey = ''; errors: any = null; err = ''; busy = false; canEdit = true; heading = 'تعریف تسک';
+  parentKey = ''; errors: any = null; err = ''; busy = false; loadingTask = false; taskLoadFailed = false; canEdit = true; heading = 'تعریف تسک';
   get taskPeople() {
     const orgID = Number(this.m?.org_id || 0);
     return this.people.filter(p => !orgID || Number(p.org_id) === orgID);
@@ -211,19 +213,30 @@ export class TaskForm implements OnInit {
     if (this.auth.can('tasks_manage')) this.api.get('people', { role: ['developer', 'support', 'supervisor', 'project_manager'] }).subscribe(p => this.people = p);
     if (this.auth.is('customer')) this.api.get('people', { role: 'supervisor' }).subscribe(p => this.referTargets = p);
     if (this.auth.is('support')) this.api.get('people', { role: ['supervisor', 'project_manager'] }).subscribe(p => this.referTargets = p);
-    if (this.key) this.api.get(`tasks/${this.key}`).subscribe((d: any) => {
-      const t = d.task; this.canEdit = d.actions.edit;
-      this.parentKey = t.parent?.key || this.parentKey;
-      this.m = { ...this.m, title: t.title, type: t.type, priority: t.priority, status: t.status, rating: t.rating || 0, category: t.category, project_id: t.project_id || 0, due_date: t.due_date || '', estimate_hours: t.estimate_hours,
-        spent_hours: t.spent_hours ?? 0, resolution: t.resolution || '', description: t.description, assignee_id: t.assignee_id || 0, org_id: t.org_id };
-      this.existingSubtasks = (d.subtasks || []).map((s: any) => ({
-        id: s.id, key: s.key, title: s.title, description: s.description || s.sub_description || '',
-        type: s.type || 'task', category: s.category || '', priority: s.priority || 'medium',
-        status: s.status || 'new', assignee_id: s.assignee_id || 0, due_date: s.due_date || '',
-        estimate_hours: s.estimate_hours ?? null, spent_hours: s.spent_hours ?? 0,
-        resolution: s.resolution || '', rating: s.rating || 0,
-      }));
-    });
+    if (this.key) {
+      this.loadingTask = true;
+      this.api.get(`tasks/${this.key}`).subscribe({
+        next: (d: any) => {
+          const t = d.task; this.canEdit = d.actions.edit;
+          this.parentKey = t.parent?.key || this.parentKey;
+          this.m = { ...this.m, title: t.title, type: t.type, priority: t.priority, status: t.status, rating: t.rating || 0, category: t.category, project_id: t.project_id || 0, due_date: t.due_date || '', estimate_hours: t.estimate_hours,
+            spent_hours: t.spent_hours ?? 0, resolution: t.resolution || '', description: t.description, assignee_id: t.assignee_id || 0, org_id: t.org_id };
+          this.existingSubtasks = (d.subtasks || []).map((s: any) => ({
+            id: s.id, key: s.key, title: s.title, description: s.description || s.sub_description || '',
+            type: s.type || 'task', category: s.category || '', priority: s.priority || 'medium',
+            status: s.status || 'new', assignee_id: s.assignee_id || 0, due_date: s.due_date || '',
+            estimate_hours: s.estimate_hours ?? null, spent_hours: s.spent_hours ?? 0,
+            resolution: s.resolution || '', rating: s.rating || 0,
+          }));
+          this.loadingTask = false;
+        },
+        error: e => {
+          this.err = e.error?.detail || 'بارگذاری مشخصات تسک انجام نشد.';
+          this.loadingTask = false;
+          this.taskLoadFailed = true;
+        },
+      });
+    }
     if (this.parentKey && !this.key) this.api.get(`tasks/${this.parentKey}`).subscribe((d: any) => {
       const t = d.task;
       this.m.type = t.type || 'task';

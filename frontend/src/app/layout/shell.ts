@@ -106,6 +106,7 @@ export class Shell implements OnInit, OnDestroy {
   private applyTheme() { this.doc.documentElement.setAttribute('data-theme', this.dark() ? 'dark' : 'light'); }
   private segmentLabel(part: string, path: string) {
     const known: Record<string, string> = { tasks: 'تسک‌ها', projects: 'پروژه‌ها', admin: 'مدیریت', reports: 'گزارش‌ها',
+      edit: 'ویرایش تسک',
       users: 'کاربران و نقش‌ها', units: 'واحدها و ظرفیت', orgs: 'سازمان‌ها', audit: 'لاگ ممیزی', api: 'API', agent: 'ایجنت' };
     if (known[part]) return known[part];
     if (/^\d+$/.test(part)) return path.includes('/projects/') ? 'پروژه' : 'جزئیات';
