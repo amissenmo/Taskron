@@ -560,7 +560,7 @@ export class ApiExplorer implements OnInit {
 
 // ---------------------------------------------------------------- agent console + knowledge base
 @Component({
-  selector: 'app-agent-console', imports: [DecimalPipe, FormsModule, AgentPanel, Pager, Modal, FaPipe],
+  selector: 'app-agent-console', imports: [DecimalPipe, FormsModule, AgentPanel, Pager, Modal, FaPipe, RouterLink],
   template: `
 <div class="page-head"><div><h1>کنسول ایجنت راهکار</h1><div class="sub">کیفیت پیشنهادها، آنچه ایجنت از بازخوردها یاد گرفته و مدیریت پایگاه دانش هر سازمان</div></div>
   <div class="d-flex gap-2 align-items-center">
@@ -582,10 +582,15 @@ export class ApiExplorer implements OnInit {
 </div>
 <div class="row g-3 mb-4">
   <div class="col-lg-6"><app-agent targetType="free" /></div>
-  <div class="col-lg-6"><div class="card h-100"><div class="card-header">آخرین بازخوردها</div><ul class="list-group list-group-flush small">
-    @for (f of s.recent_feedback; track $index) {<li class="list-group-item"><i class="bi" [class.bi-hand-thumbs-up-fill]="f.vote === 1" [class.text-success]="f.vote === 1" [class.bi-hand-thumbs-down-fill]="f.vote === -1" [class.text-danger]="f.vote === -1"></i>
-      <b>{{ f.user }}</b> · {{ f.query }} <span class="text-muted">{{ f.created_at | fa }}</span>@if (f.comment) {<div class="text-muted">«{{ f.comment }}»</div>}</li>}
-    @empty {<li class="list-group-item text-muted">هنوز بازخوردی ثبت نشده است.</li>}</ul></div></div>
+  <div class="col-lg-6"><div class="card h-100"><div class="card-header d-flex justify-content-between align-items-center"><span>آخرین بازخوردها</span><small class="text-muted fw-normal">برای دیدن تسک، روی هر بازخورد کلیک کنید</small></div><div class="list-group list-group-flush small">
+    @for (f of s.recent_feedback; track $index) {<button type="button" class="list-group-item list-group-item-action text-start w-100 fb-row" (click)="openFeedback(f)">
+      <i class="bi" [class.bi-hand-thumbs-up-fill]="f.vote === 1" [class.text-success]="f.vote === 1" [class.bi-hand-thumbs-down-fill]="f.vote === -1" [class.text-danger]="f.vote === -1"></i>
+      <b>{{ f.user }}</b> · {{ f.query }} <span class="text-muted">{{ f.created_at | fa }}</span>
+      @if (f.target_type === 'task' && f.task_key) {<span class="badge text-bg-light border ms-1">{{ f.task_key }}</span>}
+      @if (f.comment) {<div class="text-muted">«{{ f.comment }}»</div>}
+      <i class="bi bi-chevron-left text-muted float-end" aria-hidden="true"></i>
+    </button>}
+    @empty {<div class="list-group-item text-muted">هنوز بازخوردی ثبت نشده است.</div>}</div></div></div>
 </div>}
 <div class="filter-box row g-2 align-items-end">
   <div class="col-md-5"><label>جستجو در پایگاه دانش</label><input class="form-control form-control-sm" [(ngModel)]="f.q" (keyup.enter)="load(1)"></div>
@@ -629,11 +634,41 @@ export class ApiExplorer implements OnInit {
     <button class="btn btn-sm btn-outline-primary mt-2" [disabled]="!file || uploading()" (click)="upload()">
       @if (uploading()) {<span class="spinner-border spinner-border-sm ms-1"></span>} بارگذاری فایل</button>
   </div>}
+</app-modal>}
+@if (fb) {<app-modal title="جزئیات بازخورد" (close)="fb = null">
+  <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+    <i class="bi fs-5" [class.bi-hand-thumbs-up-fill]="fb.vote === 1" [class.text-success]="fb.vote === 1" [class.bi-hand-thumbs-down-fill]="fb.vote === -1" [class.text-danger]="fb.vote === -1"></i>
+    <b>{{ fb.user }}</b>
+    <span class="small text-muted">{{ fb.created_at | fa }}</span>
+  </div>
+  <div class="mb-2"><div class="small text-muted">پرسش / موضوع:</div><div>{{ fb.query }}</div></div>
+  <div class="mb-2"><div class="small text-muted">نظر کاربر:</div><div>@if (fb.comment) {«{{ fb.comment }}»} @else {<span class="text-muted">بدون توضیح</span>}</div></div>
+  <hr>
+  <div class="mb-3">
+    <div class="small text-muted">این بازخورد برای این مورد ثبت شده است:</div>
+    @if (fb.target_type === 'task' && fb.task_key) {
+      <div class="fw-bold"><i class="bi bi-kanban ms-1"></i>تسک {{ fb.task_key }}: {{ fb.task_title }}</div>
+    } @else if (fb.target_type === 'task') {
+      <div class="fw-bold">تسک (حذف‌شده یا بدون شناسه)</div>
+    } @else if (fb.target_type === 'ticket' && fb.ticket_number) {
+      <div class="fw-bold"><i class="bi bi-headset ms-1"></i>تیکت {{ fb.ticket_number }}: {{ fb.ticket_subject }}</div>
+    } @else if (fb.target_type === 'ticket') {
+      <div class="fw-bold">تیکت (حذف‌شده یا بدون شناسه)</div>
+    } @else {
+      <div class="fw-bold">سؤال آزاد از ایجنت (بدون تسک)</div>
+    }
+  </div>
+  <div class="d-flex gap-2">
+    @if (fb.target_type === 'task' && fb.task_key) {<a class="btn btn-sm btn-primary" [routerLink]="['/tasks', fb.task_key]" (click)="fb = null"><i class="bi bi-box-arrow-up-left ms-1"></i>مشاهده تسک</a>}
+    @else if (fb.target_type === 'ticket' && fb.ticket_number) {<a class="btn btn-sm btn-primary" [routerLink]="['/tickets', fb.target_id]" (click)="fb = null"><i class="bi bi-box-arrow-up-left ms-1"></i>مشاهده تیکت</a>}
+    <button class="btn btn-sm btn-light" type="button" (click)="fb = null">بستن</button>
+  </div>
 </app-modal>}`,
 })
 export class AgentConsole implements OnInit {
   private api = inject(ApiService); private toast = inject(ToastService); private auth = inject(AuthService); private http = inject(HttpClient);
-  stats = signal<any>(null); data = signal<any>(null); f: any = { q: '', source: '', inactive: false, org: '' }; form: any = null;
+  stats = signal<any>(null); data = signal<any>(null); f: any = { q: '', source: '', inactive: false, org: '' }; form: any = null; fb: any = null;
+  openFeedback(f: any) { this.fb = f; }
   isSA = this.auth.is('super_admin');
   orgs: any[] = []; file: File | null = null; upOrg = ''; uploading = signal(false);
   private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {

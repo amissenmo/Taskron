@@ -592,8 +592,15 @@ func (s *Server) agentStats(w http.ResponseWriter, r *http.Request, u *User) err
 	st["llm_base"] = llm.BaseURL
 	cats, _ := s.list(ctx, `SELECT category, count(*) AS n, sum(likes) AS likes, sum(dislikes) AS dislikes FROM knowledge WHERE active AND category<>'' AND (?/*$1*/=0 OR org_id=?/*$1*/) GROUP BY category ORDER BY n DESC LIMIT 12`, org)
 	top, _ := s.list(ctx, `SELECT id, title, category, likes, dislikes, uses FROM knowledge WHERE active AND (?/*$1*/=0 OR org_id=?/*$1*/) ORDER BY likes - dislikes DESC, uses DESC LIMIT 8`, org)
-	recent, _ := s.list(ctx, `SELECT f.vote, f.comment, f.created_at, u.full_name AS user, left(a.query, 120) AS query FROM agent_feedback f JOIN agent_suggestions a ON a.id=f.suggestion_id
-		LEFT JOIN users u ON u.id=f.user_id WHERE (?/*$1*/=0 OR a.org_id=?/*$1*/) ORDER BY f.created_at DESC LIMIT 10`, org)
+	recent, _ := s.list(ctx, `SELECT f.vote, f.comment, f.created_at, u.full_name AS user, left(a.query, 120) AS query,
+		a.id AS suggestion_id, a.target_type, a.target_id,
+		t.`+"`key`"+` AS task_key, t.title AS task_title,
+		tk.number AS ticket_number, tk.subject AS ticket_subject
+		FROM agent_feedback f JOIN agent_suggestions a ON a.id=f.suggestion_id
+		LEFT JOIN users u ON u.id=f.user_id
+		LEFT JOIN tasks t ON a.target_type='task' AND t.id=a.target_id
+		LEFT JOIN tickets tk ON a.target_type='ticket' AND tk.id=a.target_id
+		WHERE (?/*$1*/=0 OR a.org_id=?/*$1*/) ORDER BY f.created_at DESC LIMIT 10`, org)
 	writeJSON(w, 200, H{"stats": st, "categories": cats, "top": top, "recent_feedback": recent})
 	return nil
 }
