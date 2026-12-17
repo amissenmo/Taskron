@@ -20,6 +20,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -428,6 +429,23 @@ func (s *Server) agentSuggest(w http.ResponseWriter, r *http.Request, u *User) e
 	return nil
 }
 
+// parseKnowledgeIDs accepts both JSON arrays stored by newer rows and the
+// legacy comma-separated format that older suggestions may still carry.
+func parseKnowledgeIDs(raw []byte) []int64 {
+	var ids []int64
+	if err := json.Unmarshal(raw, &ids); err == nil {
+		return ids
+	}
+	for _, part := range strings.FieldsFunc(string(raw), func(r rune) bool {
+		return r == ',' || r == ' ' || r == '[' || r == ']' || r == '"' || r == '\n' || r == '\t'
+	}) {
+		if n, err := strconv.ParseInt(part, 10, 64); err == nil {
+			ids = append(ids, n)
+		}
+	}
+	return ids
+}
+
 // POST /agent/feedback  {suggestion_id, vote: 1|-1, comment}
 func (s *Server) agentFeedback(w http.ResponseWriter, r *http.Request, u *User) error {
 	var in struct {
@@ -451,9 +469,7 @@ func (s *Server) agentFeedback(w http.ResponseWriter, r *http.Request, u *User) 
 		Scan(&encodedIDs, &query, &ttype, &target, &org); err != nil {
 		return ErrNotFound
 	}
-	if err := json.Unmarshal(encodedIDs, &ids); err != nil {
-		return fmt.Errorf("decode saved knowledge IDs: %w", err)
-	}
+	ids = parseKnowledgeIDs(encodedIDs)
 	var prev int
 	dbQueryRow(ctx, s.DB, `SELECT vote FROM agent_feedback WHERE suggestion_id=?/*$1*/ AND user_id=?/*$2*/`, in.SuggestionID, u.ID).Scan(&prev)
 	tx, err := s.DB.BeginTx(ctx, nil)

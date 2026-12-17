@@ -473,7 +473,8 @@ func quoteMySQLKey(query string) string {
 			continue
 		}
 		if (ch == 'k' || ch == 'K') && i+3 <= len(query) && strings.EqualFold(query[i:i+3], "key") &&
-			(i == 0 || !isSQLWord(query[i-1])) && (i+3 == len(query) || !isSQLWord(query[i+3])) {
+			(i == 0 || !isSQLWord(query[i-1])) && (i+3 == len(query) || !isSQLWord(query[i+3])) &&
+			!isSQLKeyKeyword(prevSQLWord(query, i)) {
 			out.WriteString("`key`")
 			i += 3
 			continue
@@ -486,6 +487,27 @@ func quoteMySQLKey(query string) string {
 
 func isSQLWord(ch byte) bool {
 	return ch == '_' || ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z'
+}
+
+func prevSQLWord(query string, i int) string {
+	j := i - 1
+	for j >= 0 && (query[j] == ' ' || query[j] == '\t' || query[j] == '\n' || query[j] == '\r') {
+		j--
+	}
+	end := j + 1
+	for j >= 0 && isSQLWord(query[j]) {
+		j--
+	}
+	return strings.ToLower(query[j+1 : end])
+}
+
+// isSQLKeyKeyword reports words after which KEY is part of SQL syntax, not a column name.
+func isSQLKeyKeyword(word string) bool {
+	switch word {
+	case "duplicate", "primary", "foreign", "unique", "fulltext", "spatial":
+		return true
+	}
+	return false
 }
 
 func (s *Server) one(ctx context.Context, sql string, args ...any) (map[string]any, error) {
