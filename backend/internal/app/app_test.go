@@ -32,6 +32,15 @@ func TestNormalizeFA(t *testing.T) {
 	}
 }
 
+func TestTehranTimeZone(t *testing.T) {
+	if Loc.String() != "Asia/Tehran" {
+		t.Errorf("app location=%q want Asia/Tehran", Loc.String())
+	}
+	if time.Local.String() != "Asia/Tehran" {
+		t.Errorf("process location=%q want Asia/Tehran", time.Local.String())
+	}
+}
+
 func TestDatabaseURLFromEnvironment(t *testing.T) {
 	t.Setenv("DATABASE_URL", "")
 	t.Setenv("DB_HOST", "db.internal")
@@ -39,7 +48,7 @@ func TestDatabaseURLFromEnvironment(t *testing.T) {
 	t.Setenv("DB_NAME", "crm_test")
 	t.Setenv("DB_USER", "app")
 	t.Setenv("DB_PASSWORD", "secret")
-	want := "app:secret@tcp(db.internal:3307)/crm_test?parseTime=true&multiStatements=true&charset=utf8mb4"
+	want := "app:secret@tcp(db.internal:3307)/crm_test?parseTime=true&multiStatements=true&charset=utf8mb4&loc=Asia%2FTehran&time_zone=%27%2B03%3A30%27"
 	if got := databaseURL(); got != want {
 		t.Fatalf("databaseURL()=%q want %q", got, want)
 	}

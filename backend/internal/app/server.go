@@ -82,7 +82,7 @@ func databaseURL() string {
 	pass := os.Getenv("DB_PASSWORD")
 	host := env("DB_HOST", "localhost")
 	port := env("DB_PORT", "3306")
-	return fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?parseTime=true&multiStatements=true&charset=utf8mb4", user, pass, host, port, name)
+	return fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?parseTime=true&multiStatements=true&charset=utf8mb4&loc=Asia%%2FTehran&time_zone=%%27%%2B03%%3A30%%27", user, pass, host, port, name)
 }
 
 func LoadConfig() Config {

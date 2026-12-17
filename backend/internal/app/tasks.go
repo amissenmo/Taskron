@@ -831,25 +831,39 @@ func (s *Server) taskRefer(w http.ResponseWriter, r *http.Request, u *User) erro
 		return err
 	}
 	defer tx.Rollback()
-	dbExec(ctx, tx, `INSERT INTO task_referrals(task_id, from_user, to_user, to_unit, note) VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/,?/*$5*/)`, t.ID, u.ID, nzID(in.ToUser), nzID(in.ToUnit), strings.TrimSpace(in.Note))
+	if _, err := dbExec(ctx, tx, `INSERT INTO task_referrals(task_id, from_user, to_user, to_unit, note) VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/,?/*$5*/)`, t.ID, u.ID, nzID(in.ToUser), nzID(in.ToUnit), strings.TrimSpace(in.Note)); err != nil {
+		return err
+	}
 	if in.ToUnit != 0 {
-		dbExec(ctx, tx, `UPDATE tasks SET current_unit_id=?/*$2*/, updated_at=now() WHERE id=?/*$1*/`, t.ID, in.ToUnit)
+		if _, err := dbExec(ctx, tx, `UPDATE tasks SET current_unit_id=?/*$2*/, updated_at=now() WHERE id=?/*$1*/`, t.ID, in.ToUnit); err != nil {
+			return err
+		}
 		if holder != nil && in.ToUser == 0 {
-			dbExec(ctx, tx, `UPDATE tasks SET current_holder_id=?/*$2*/ WHERE id=?/*$1*/`, t.ID, holder)
+			if _, err := dbExec(ctx, tx, `UPDATE tasks SET current_holder_id=?/*$2*/ WHERE id=?/*$1*/`, t.ID, holder); err != nil {
+				return err
+			}
 		}
 	}
 	if in.ToUser != 0 {
 		holder = in.ToUser
 		if toRole == DEV || toRole == SUP { // referral to a worker = assignment
-			dbExec(ctx, tx, `UPDATE tasks SET assignee_id=?/*$2*/, current_holder_id=?/*$2*/, status=CASE WHEN status='new' THEN 'todo' ELSE status END, updated_at=now() WHERE id=?/*$1*/`, t.ID, in.ToUser)
+			if _, err := dbExec(ctx, tx, `UPDATE tasks SET assignee_id=?/*$2*/, current_holder_id=?/*$2*/, status=CASE WHEN status='new' THEN 'todo' ELSE status END, updated_at=now() WHERE id=?/*$1*/`, t.ID, in.ToUser); err != nil {
+				return err
+			}
 		} else {
-			dbExec(ctx, tx, `UPDATE tasks SET current_holder_id=?/*$2*/, updated_at=now() WHERE id=?/*$1*/`, t.ID, in.ToUser)
+			if _, err := dbExec(ctx, tx, `UPDATE tasks SET current_holder_id=?/*$2*/, updated_at=now() WHERE id=?/*$1*/`, t.ID, in.ToUser); err != nil {
+				return err
+			}
 		}
 		if in.ToUnit == 0 { // show the real unit of the person the task went to
-			dbExec(ctx, tx, `UPDATE tasks SET current_unit_id=COALESCE((SELECT unit_id FROM users WHERE id=?/*$2*/), current_unit_id) WHERE id=?/*$1*/`, t.ID, in.ToUser)
+			if _, err := dbExec(ctx, tx, `UPDATE tasks SET current_unit_id=COALESCE((SELECT unit_id FROM users WHERE id=?/*$2*/), current_unit_id) WHERE id=?/*$1*/`, t.ID, in.ToUser); err != nil {
+				return err
+			}
 		}
 	}
-	dbExec(ctx, tx, `INSERT INTO task_history(task_id, user_id, field, new_value) VALUES (?/*$1*/,?/*$2*/,'ارجاع',?/*$3*/)`, t.ID, u.ID, truncate(in.Note, 200))
+	if _, err := dbExec(ctx, tx, `INSERT INTO task_history(task_id, user_id, field, new_value) VALUES (?/*$1*/,?/*$2*/,'ارجاع',?/*$3*/)`, t.ID, u.ID, truncate(in.Note, 200)); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}

@@ -26,6 +26,7 @@ func init() {
 	if err != nil {
 		Loc = time.FixedZone("IRST", 3*3600+1800)
 	}
+	time.Local = Loc
 }
 
 // ---------- Persian text ----------

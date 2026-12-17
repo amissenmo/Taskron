@@ -12,7 +12,7 @@ fi
 
 chown -R mysql:mysql "$DATADIR" /var/run/mysqld 2>/dev/null || true
 
-/usr/local/bin/docker-entrypoint.sh mysqld --datadir="$DATADIR" --bind-address=127.0.0.1 --port=3306 &
+/usr/local/bin/docker-entrypoint.sh mysqld --datadir="$DATADIR" --bind-address=127.0.0.1 --port=3306 --default-time-zone=+03:30 &
 MYSQL_PID=$!
 trap 'kill "$MYSQL_PID" 2>/dev/null; exit 0' TERM INT
 

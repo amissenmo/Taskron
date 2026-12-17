@@ -177,6 +177,12 @@ export class TaskForm implements OnInit {
       this.m = { ...this.m, title: t.title, type: t.type, priority: t.priority, rating: t.rating || 0, category: t.category, due_date: t.due_date || '', estimate_hours: t.estimate_hours,
         description: t.description, assignee_id: t.assignee_id || 0 };
     });
+    if (this.parentKey) this.api.get(`tasks/${this.parentKey}`).subscribe((d: any) => {
+      const t = d.task;
+      this.m.type = t.type || 'task';
+      this.m.priority = t.priority || 'medium';
+      this.m.category = t.category || '';
+    });
   }
   save() {
     this.busy = true; this.errors = null; this.err = '';
@@ -189,7 +195,11 @@ export class TaskForm implements OnInit {
     if (this.key) delete body.subtasks;
     const req = this.key ? this.api.patch(`tasks/${this.key}`, body) : this.api.post('tasks', body);
     req.subscribe({
-      next: (r: any) => { this.toast.ok(this.key ? 'تغییرات ذخیره شد.' : `تسک ${r.key} ثبت شد.`); this.router.navigate(['/tasks', this.key || r.key]); },
+      next: (r: any) => {
+        this.toast.ok(this.key ? 'تغییرات ذخیره شد.' : this.parentKey ? 'زیرتسک اضافه شد.' : `تسک ${r.key} ثبت شد.`);
+        if (this.parentKey) this.router.navigate(['/tasks', this.parentKey]);
+        else this.router.navigate(['/tasks', this.key || r.key]);
+      },
       error: e => { this.busy = false; this.errors = e.error?.errors; this.err = e.error?.detail || 'ذخیره انجام نشد.'; },
     });
   }
@@ -343,7 +353,7 @@ export class TaskDetail implements OnInit {
   }
   clearPerson() { this.selPerson = null; this.ref.to_user = 0; this.pickQ = ''; }
   doRefer() {
-    if (!this.ref.to_user && this.pickQ.trim()) {
+    if (!this.selPerson && !this.ref.to_user && this.pickQ.trim()) {
       const list = this.filteredPeople();
       if (list.length === 1) this.ref.to_user = list[0].id;
       else { this.toast.show('فرد گیرنده را از فهرست انتخاب کنید.', 'warning'); return; }
