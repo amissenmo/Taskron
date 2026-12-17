@@ -175,7 +175,7 @@ func (s *Server) taskAttachmentDelete(w http.ResponseWriter, r *http.Request, u 
 		return ErrNotFound
 	}
 	devSubtask := u.Role == DEV && t.ParentID != nil
-	if !u.Is(Managers...) && !devSubtask && (owner == nil || *owner != u.ID) && (t.AssigneeID == nil || *t.AssigneeID != u.ID) {
+	if !u.Is(Managers...) && !devSubtask && (owner == nil || *owner != u.ID) && (t.AssigneeID == nil || *t.AssigneeID != u.ID) && (t.HolderID == nil || *t.HolderID != u.ID) {
 		return ErrForbidden
 	}
 	if _, err := dbExec(r.Context(), s.DB, `DELETE FROM task_attachments WHERE id=?/*$1*/`, id); err != nil {

@@ -94,14 +94,12 @@ export class TaskList implements OnInit {
 
 // ---------------------------------------------------------------- create / edit / subtask
 @Component({
-  selector: 'app-task-form', imports: [FormsModule, RouterLink, JDateInput, FieldError, Stars, FaPipe],
+  selector: 'app-task-form', imports: [FormsModule, RouterLink, JDateInput, FieldError, FaPipe],
   template: `
 <div class="page-head"><div><h1>{{ heading }}</h1>
   @if (parentKey) {<div class="sub">زیرتسکِ <a [routerLink]="['/tasks', parentKey]" class="mono">{{ parentKey }}</a></div>}
   @if (auth.is('customer') && !parentKey && !key) {<div class="sub">درخواست شما برای ناظر سازمان ارسال می‌شود تا به بخش مربوط ارجاع شود.</div>}</div></div>
-@if (key && loadingTask) {<div class="alert alert-info py-2 small" role="status">در حال بارگذاری همهٔ مشخصات تسک…</div>}
-@if (key && taskLoadFailed) {<div class="alert alert-danger py-2 small" role="alert">{{ err }}</div>}
-<div class="card" style="max-width:900px" [class.d-none]="key && (loadingTask || taskLoadFailed)"><div class="card-body">
+<div class="card" style="max-width:900px"><div class="card-body">
 <form (ngSubmit)="save()" class="row g-3">
   @if (err) {<div class="col-12"><div class="alert alert-danger py-2 small mb-0">{{ err }}</div></div>}
   <div class="col-12"><label class="form-label">عنوان</label><input class="form-control" name="title" [(ngModel)]="m.title" [disabled]="key && !canEdit"><app-ferr [errors]="errors" name="title" /></div>
@@ -112,10 +110,6 @@ export class TaskList implements OnInit {
   <div class="col-md-3 col-6"><label class="form-label">نوع</label><select class="form-select" name="type" [(ngModel)]="m.type" [disabled]="key && !canEdit">@for (s of meta.list('task_types'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
   <div class="col-md-3 col-6"><label class="form-label">اولویت</label><select class="form-select" name="priority" [(ngModel)]="m.priority" [disabled]="key && !canEdit">@for (s of meta.list('priorities'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
   @if (key && auth.can('tasks_manage')) {<div class="col-md-3 col-6"><label class="form-label">وضعیت</label><select class="form-select" name="status" [(ngModel)]="m.status"><option value="">بدون تغییر</option>@for (s of meta.list('task_statuses'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>}
-  <div class="col-md-3 col-6"><label class="form-label">امتیاز تسک (ستاره طلایی)</label>
-    <app-stars [value]="m.rating || 0" [editable]="!key || canEdit" (pick)="m.rating = $event" />
-    @if (m.rating) {<button type="button" class="btn btn-sm btn-link p-0 small" (click)="m.rating = 0">پاک کردن امتیاز</button>}
-  </div>
   <div class="col-md-4"><label class="form-label">موضوع (برای جستجو و ایجنت)</label><input class="form-control" name="category" [(ngModel)]="m.category" list="cats2" placeholder="مثلاً: پرداخت، ورود، گزارش" [disabled]="key && !canEdit">
     <datalist id="cats2">@for (c of cats; track c.name) {<option [value]="c.name"></option>}</datalist></div>
   @if (!auth.is('customer')) {
@@ -128,8 +122,7 @@ export class TaskList implements OnInit {
   @if (!key && !auth.can('tasks_manage') && !parentKey && referTargets.length) {<div class="col-md-6"><label class="form-label">ارجاع به</label>
     <select class="form-select" name="refer" [(ngModel)]="m.refer_to_id"><option [ngValue]="0">ناظر پیش‌فرض سازمان</option>@for (p of referTargets; track p.id) {<option [ngValue]="p.id">{{ p.name }} · {{ p.role_label }}</option>}</select></div>}
   <div class="col-12"><label class="form-label">شرح</label><textarea class="form-control" rows="6" name="desc" [(ngModel)]="m.description" [disabled]="key && !canEdit" placeholder="شرح کامل، مراحل بازتولید خطا، انتظار…"></textarea></div>
-    @if (key && auth.can('tasks_manage')) {<div class="col-12"><label class="form-label">راه‌حل ثبت‌شده</label><textarea class="form-control" rows="3" name="resolution" [(ngModel)]="m.resolution"></textarea></div>}
-    @if (key && canEdit && auth.can('tasks_manage')) {
+    @if (key && canEdit) {
       <div class="col-12">
         <label class="form-label">زیرتسک‌های مرتبط</label>
         @for (s of existingSubtasks; track s.id) {
@@ -137,17 +130,7 @@ export class TaskList implements OnInit {
             <summary class="p-2 fw-semibold"><span class="mono">{{ s.key }}</span> · {{ s.title }}</summary>
             <div class="row g-2 p-3">
               <div class="col-12"><label class="form-label small">عنوان</label><input class="form-control form-control-sm" [name]="'sub-title-' + s.id" [(ngModel)]="s.title"></div>
-              <div class="col-md-4"><label class="form-label small">نوع</label><select class="form-select form-select-sm" [name]="'sub-type-' + s.id" [(ngModel)]="s.type">@for (x of meta.list('task_types'); track x.value) {<option [value]="x.value">{{ x.label }}</option>}</select></div>
-              <div class="col-md-4"><label class="form-label small">اولویت</label><select class="form-select form-select-sm" [name]="'sub-priority-' + s.id" [(ngModel)]="s.priority">@for (x of meta.list('priorities'); track x.value) {<option [value]="x.value">{{ x.label }}</option>}</select></div>
-              <div class="col-md-4"><label class="form-label small">وضعیت</label><select class="form-select form-select-sm" [name]="'sub-status-' + s.id" [(ngModel)]="s.status">@for (x of meta.list('task_statuses'); track x.value) {<option [value]="x.value">{{ x.label }}</option>}</select></div>
-              <div class="col-md-6"><label class="form-label small">موضوع</label><input class="form-control form-control-sm" [name]="'sub-category-' + s.id" [(ngModel)]="s.category" list="cats2"></div>
-              <div class="col-md-6"><label class="form-label small">مسئول انجام</label><select class="form-select form-select-sm" [name]="'sub-assignee-' + s.id" [(ngModel)]="s.assignee_id"><option [ngValue]="0">بدون مسئول</option>@for (p of taskPeople; track p.id) {<option [ngValue]="p.id">{{ p.name }} · {{ p.role_label }}</option>}</select></div>
-              <div class="col-md-4"><label class="form-label small">ددلاین</label><app-jdate [name]="'sub-due-' + s.id" [(ngModel)]="s.due_date" /></div>
-              <div class="col-md-4"><label class="form-label small">تخمین (ساعت)</label><input type="number" min="0" step="0.5" class="form-control form-control-sm" [name]="'sub-est-' + s.id" [(ngModel)]="s.estimate_hours"></div>
-              <div class="col-md-4"><label class="form-label small">زمان صرف‌شده (ساعت)</label><input type="number" min="0" step="0.5" class="form-control form-control-sm" [name]="'sub-spent-' + s.id" [(ngModel)]="s.spent_hours"></div>
-              <div class="col-12"><label class="form-label small">شرح</label><textarea class="form-control form-control-sm" rows="2" [name]="'sub-desc-' + s.id" [(ngModel)]="s.description"></textarea></div>
-              <div class="col-md-8"><label class="form-label small">راه‌حل ثبت‌شده</label><textarea class="form-control form-control-sm" rows="2" [name]="'sub-resolution-' + s.id" [(ngModel)]="s.resolution"></textarea></div>
-              <div class="col-md-4"><label class="form-label small d-block">امتیاز تسک</label><app-stars [value]="s.rating || 0" [editable]="true" (pick)="s.rating = $event" /></div>
+              <div class="col-12"><label class="form-label small">شرح</label><textarea class="form-control form-control-sm" rows="3" [name]="'sub-desc-' + s.id" [(ngModel)]="s.description"></textarea></div>
             </div>
           </details>
         } @empty {<div class="small text-muted">برای این تسک زیرتسکی ثبت نشده است.</div>}
@@ -173,7 +156,7 @@ export class TaskList implements OnInit {
       <div class="small text-muted">می‌توانید کار را به چند زیرتسک بشکنید؛ همه نقش‌ها امکان تعریف زیرتسک دارند.</div>
     }
   </div>}
-  <div class="col-12 d-flex gap-2"><button class="btn btn-primary" [disabled]="busy || loadingTask || taskLoadFailed">{{ key ? 'ذخیره تغییرات' : (auth.is('customer') ? 'ثبت و ارسال به ناظر' : 'ثبت تسک') }}</button>
+  <div class="col-12 d-flex gap-2"><button class="btn btn-primary" [disabled]="busy || (key && (loadingTask || taskLoadFailed))">{{ key ? 'ذخیره تغییرات' : (auth.is('customer') ? 'ثبت و ارسال به ناظر' : 'ثبت تسک') }}</button>
     <a class="btn btn-light" [routerLink]="key ? ['/tasks', key] : (parentKey ? ['/tasks', parentKey] : ['/tasks'])">انصراف</a></div>
 </form></div></div>`,
 })
@@ -214,28 +197,23 @@ export class TaskForm implements OnInit {
     if (this.auth.is('customer')) this.api.get('people', { role: 'supervisor' }).subscribe(p => this.referTargets = p);
     if (this.auth.is('support')) this.api.get('people', { role: ['supervisor', 'project_manager'] }).subscribe(p => this.referTargets = p);
     if (this.key) {
-      this.loadingTask = true;
-      this.api.get(`tasks/${this.key}`).subscribe({
-        next: (d: any) => {
-          const t = d.task; this.canEdit = d.actions.edit;
-          this.parentKey = t.parent?.key || this.parentKey;
-          this.m = { ...this.m, title: t.title, type: t.type, priority: t.priority, status: t.status, rating: t.rating || 0, category: t.category, project_id: t.project_id || 0, due_date: t.due_date || '', estimate_hours: t.estimate_hours,
-            spent_hours: t.spent_hours ?? 0, resolution: t.resolution || '', description: t.description, assignee_id: t.assignee_id || 0, org_id: t.org_id };
-          this.existingSubtasks = (d.subtasks || []).map((s: any) => ({
-            id: s.id, key: s.key, title: s.title, description: s.description || s.sub_description || '',
-            type: s.type || 'task', category: s.category || '', priority: s.priority || 'medium',
-            status: s.status || 'new', assignee_id: s.assignee_id || 0, due_date: s.due_date || '',
-            estimate_hours: s.estimate_hours ?? null, spent_hours: s.spent_hours ?? 0,
-            resolution: s.resolution || '', rating: s.rating || 0,
-          }));
-          this.loadingTask = false;
-        },
-        error: e => {
-          this.err = e.error?.detail || 'بارگذاری مشخصات تسک انجام نشد.';
-          this.loadingTask = false;
-          this.taskLoadFailed = true;
-        },
-      });
+      const pre = this.route.snapshot.data?.['taskData'];
+      if (pre?.task) {
+        this.applyTask(pre);
+      } else if (pre?.__error) {
+        this.err = pre.__error.error?.detail || 'بارگذاری مشخصات تسک انجام نشد.';
+        this.taskLoadFailed = true;
+      } else {
+        this.loadingTask = true;
+        this.api.get(`tasks/${this.key}`).subscribe({
+          next: (d: any) => this.applyTask(d),
+          error: e => {
+            this.err = e.error?.detail || 'بارگذاری مشخصات تسک انجام نشد.';
+            this.loadingTask = false;
+            this.taskLoadFailed = true;
+          },
+        });
+      }
     }
     if (this.parentKey && !this.key) this.api.get(`tasks/${this.parentKey}`).subscribe((d: any) => {
       const t = d.task;
@@ -244,7 +222,19 @@ export class TaskForm implements OnInit {
       this.m.category = t.category || '';
     });
   }
+  applyTask(d: any) {
+    this.taskLoadFailed = false;
+    const t = d.task; this.canEdit = d.actions.edit;
+    this.parentKey = t.parent?.key || this.parentKey;
+    this.m = { ...this.m, title: t.title, type: t.type, priority: t.priority, status: t.status, rating: t.rating || 0, category: t.category, project_id: t.project_id || 0, due_date: t.due_date || '', estimate_hours: t.estimate_hours,
+      spent_hours: t.spent_hours ?? 0, resolution: t.resolution || '', description: t.description, assignee_id: t.assignee_id || 0, org_id: t.org_id };
+    this.existingSubtasks = (d.subtasks || []).map((s: any) => ({
+      id: s.id, key: s.key, title: s.title, description: s.description || s.sub_description || '',
+    }));
+    this.loadingTask = false;
+  }
   save() {
+    if (this.key && (this.loadingTask || this.taskLoadFailed)) return;
     this.busy = true; this.errors = null; this.err = '';
     const body: any = { ...this.m, parent_key: this.parentKey };
     body.subtasks = (this.m.subtasks || []).map((s: string) => (s || '').trim()).filter((s: string) => !!s);
@@ -255,17 +245,14 @@ export class TaskForm implements OnInit {
     if (this.key) {
       delete body.subtasks;
       delete body.subtask_details;
-      if (this.auth.can('tasks_manage')) {
+      delete body.rating;
+      delete body.resolution;
+      if (this.canEdit) {
         body.subtask_updates = this.existingSubtasks.map((s: any) => ({
-          id: +s.id, title: s.title, description: s.description, type: s.type, category: s.category,
-          priority: s.priority, status: s.status, assignee_id: +s.assignee_id || 0, due_date: s.due_date || '',
-          estimate_hours: s.estimate_hours ?? null, spent_hours: s.spent_hours ?? 0,
-          resolution: s.resolution || '', rating: +s.rating || 0,
+          id: +s.id, title: s.title, description: s.description || '',
         }));
-      } else {
-        delete body.subtask_updates;
-        delete body.status;
       }
+      if (!this.auth.can('tasks_manage')) delete body.status;
     }
     const req = this.key ? this.api.patch(`tasks/${this.key}`, body) : this.api.post('tasks', body);
     req.subscribe({

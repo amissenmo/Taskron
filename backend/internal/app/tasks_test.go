@@ -24,6 +24,25 @@ func TestTaskActionsAllowAssigneeAndHolderToSaveResolution(t *testing.T) {
 	}
 }
 
+func TestTaskActionsAllowAssigneeAndHolderToEdit(t *testing.T) {
+	assigneeID := int64(10)
+	holderID := int64(11)
+	task := &taskRow{Status: "todo", AssigneeID: &assigneeID, HolderID: &holderID}
+
+	if !taskActions(&User{ID: assigneeID, Role: DEV}, task)["edit"].(bool) {
+		t.Error("assignee should be allowed to edit the task")
+	}
+	if !taskActions(&User{ID: holderID, Role: SV}, task)["edit"].(bool) {
+		t.Error("referred holder should be allowed to edit the task")
+	}
+	if taskActions(&User{ID: 12, Role: DEV}, task)["edit"].(bool) {
+		t.Error("unrelated user should not be allowed to edit the task")
+	}
+	if !taskActions(&User{ID: 13, Role: SA}, task)["edit"].(bool) {
+		t.Error("manager should be allowed to edit the task")
+	}
+}
+
 func TestTaskUpdateStatementBindsTaskID(t *testing.T) {
 	sets := &Where{}
 	cols := []string{"title=" + sets.Next("updated")}

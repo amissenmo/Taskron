@@ -196,7 +196,8 @@ func taskActions(u *User, t *taskRow) H {
 	mgr := u.IsManager()
 	creatorNew := is(t.CreatorID, u.ID) && t.Status == "new"
 	devSubtaskWork := u.Role == DEV && t.ParentID != nil
-	canWork := u.Role != CUS && (is(t.AssigneeID, u.ID) || is(t.HolderID, u.ID) || devSubtaskWork)
+	assigned := u.Role != CUS && (is(t.AssigneeID, u.ID) || is(t.HolderID, u.ID))
+	canWork := u.Role != CUS && (assigned || devSubtaskWork)
 	statuses := []string{}
 	switch {
 	case mgr:
@@ -216,7 +217,7 @@ func taskActions(u *User, t *taskRow) H {
 		refer = is(t.CreatorID, u.ID) && (t.Status == "new" || t.Status == "rejected")
 	}
 	return H{
-		"edit":     mgr || creatorNew,
+		"edit":     mgr || creatorNew || assigned,
 		"assign":   mgr,
 		"refer":    refer,
 		"delete":   mgr || creatorNew,
@@ -311,19 +312,9 @@ type taskIn struct {
 }
 
 type taskSubtaskUpdate struct {
-	ID            int64    `json:"id"`
-	Title         string   `json:"title"`
-	Description   string   `json:"description"`
-	Type          string   `json:"type"`
-	Category      string   `json:"category"`
-	Priority      string   `json:"priority"`
-	Status        string   `json:"status"`
-	AssigneeID    *int64   `json:"assignee_id"`
-	DueDate       string   `json:"due_date"`
-	EstimateHours *float64 `json:"estimate_hours"`
-	SpentHours    *float64 `json:"spent_hours"`
-	Resolution    *string  `json:"resolution"`
-	Rating        *int     `json:"rating"`
+	ID          int64  `json:"id"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
 }
 
 func (s *Server) nextTaskKey(ctx context.Context, tx *sql.Tx, projectID *int64, id int64) (string, error) {
@@ -578,7 +569,7 @@ func (s *Server) taskUpdate(w http.ResponseWriter, r *http.Request, u *User) err
 		return err
 	}
 	ctx := r.Context()
-	if len(in.SubtaskUpdates) > 0 && !u.IsManager() {
+	if len(in.SubtaskUpdates) > 0 && !act["edit"].(bool) {
 		return ErrForbidden
 	}
 	if in.Status != "" && !u.IsManager() {
@@ -721,7 +712,7 @@ func (s *Server) taskUpdate(w http.ResponseWriter, r *http.Request, u *User) err
 			return FieldErr(map[string]string{"subtask_updates": "یک زیرتسک بیش از یک بار ارسال شده است."})
 		}
 		seenSubs[update.ID] = struct{}{}
-		subBefore, subAfter, err := s.updateTaskSubtask(ctx, tx, t.ID, u, update)
+		subBefore, subAfter, err := s.updateTaskSubtask(ctx, tx, t.ID, update)
 		if err != nil {
 			return err
 		}
@@ -755,15 +746,8 @@ func (s *Server) taskUpdate(w http.ResponseWriter, r *http.Request, u *User) err
 	if na := toInt64(after["assignee_id"]); na != 0 && na != toInt64(before["assignee_id"]) {
 		s.notify(ctx, na, fmt.Sprintf("تسک %s به شما محول شد: %s", t.Key, fmt.Sprint(after["title"])), "/tasks/"+t.Key)
 	}
-	for i := range beforeSubs {
-		subBefore, subAfter := beforeSubs[i], afterSubs[i]
-		subID := toInt64(subAfter["id"])
-		subKey := fmt.Sprint(subAfter["key"])
-		s.reindexTask(ctx, subID)
-		s.notifyTaskEdit(r, u, subBefore, subAfter)
-		if na := toInt64(subAfter["assignee_id"]); na != 0 && na != toInt64(subBefore["assignee_id"]) {
-			s.notify(ctx, na, fmt.Sprintf("زیرتسک %s به شما محول شد: %s", subKey, fmt.Sprint(subAfter["title"])), "/tasks/"+subKey)
-		}
+	for i := range afterSubs {
+		s.reindexTask(ctx, toInt64(afterSubs[i]["id"]))
 	}
 	writeJSON(w, 200, H{"ok": true})
 	return nil
@@ -830,12 +814,9 @@ func syncTaskSubtaskProjects(ctx context.Context, tx *sql.Tx, parentID, projectI
 	return changed, nil
 }
 
-func (s *Server) updateTaskSubtask(ctx context.Context, tx *sql.Tx, parentID int64, u *User, in taskSubtaskUpdate) (map[string]any, map[string]any, error) {
-	before, err := oneWith(ctx, tx, `SELECT t.id, t.key, t.org_id, t.creator_id, t.assignee_id, t.current_holder_id, t.status,
-		t.title, COALESCE(NULLIF(t.description,''), t.sub_description) AS description, t.sub_description, t.type, t.category, t.priority, t.due_date,
-		t.estimate_hours AS est, t.spent_hours AS spent, t.rating, a.full_name AS assignee, t.resolution
-		FROM tasks t LEFT JOIN users a ON a.id=t.assignee_id
-		WHERE t.id=?/*$1*/ AND t.parent_id=?/*$2*/ FOR UPDATE`, in.ID, parentID)
+func (s *Server) updateTaskSubtask(ctx context.Context, tx *sql.Tx, parentID int64, in taskSubtaskUpdate) (map[string]any, map[string]any, error) {
+	before, err := oneWith(ctx, tx, `SELECT t.id, t.key, t.title, COALESCE(NULLIF(t.description,''), t.sub_description) AS description, t.sub_description
+		FROM tasks t WHERE t.id=?/*$1*/ AND t.parent_id=?/*$2*/ FOR UPDATE`, in.ID, parentID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -843,95 +824,19 @@ func (s *Server) updateTaskSubtask(ctx context.Context, tx *sql.Tx, parentID int
 	if title == "" {
 		return nil, nil, FieldErr(map[string]string{"subtask_title": "عنوان زیرتسک لازم است."})
 	}
-	if _, ok := TaskTypeLabels[in.Type]; !ok {
-		return nil, nil, FieldErr(map[string]string{"subtask_type": "نوع زیرتسک معتبر نیست."})
-	}
-	if _, ok := PriorityLabels[in.Priority]; !ok {
-		return nil, nil, FieldErr(map[string]string{"subtask_priority": "اولویت زیرتسک معتبر نیست."})
-	}
-	if in.EstimateHours != nil && *in.EstimateHours < 0 {
-		return nil, nil, FieldErr(map[string]string{"subtask_estimate_hours": "تخمین ساعت نمی‌تواند منفی باشد."})
-	}
-	if in.SpentHours != nil && *in.SpentHours < 0 {
-		return nil, nil, FieldErr(map[string]string{"subtask_spent_hours": "زمان صرف‌شده نمی‌تواند منفی باشد."})
-	}
-	if in.Rating != nil && (*in.Rating < 0 || *in.Rating > 5) {
-		return nil, nil, FieldErr(map[string]string{"subtask_rating": "امتیاز زیرتسک باید بین ۰ تا ۵ ستاره باشد."})
-	}
-	errs := map[string]string{}
-	due := optDate(in.DueDate, "subtask_due_date", errs)
-	if len(errs) > 0 {
-		return nil, nil, FieldErr(errs)
-	}
-	sets := &Where{}
-	var cols []string
-	set := func(col string, value any) { cols = append(cols, col+"="+sets.Next(value)) }
 	description := strings.TrimSpace(in.Description)
-	set("title", title)
-	set("description", description)
-	set("sub_description", description)
-	set("type", in.Type)
-	set("category", strings.TrimSpace(in.Category))
-	set("priority", in.Priority)
-	set("due_date", due)
-	set("estimate_hours", in.EstimateHours)
-	if in.SpentHours != nil {
-		set("spent_hours", *in.SpentHours)
-	}
-	if in.Resolution != nil {
-		set("resolution", *in.Resolution)
-	}
-	if in.Rating != nil {
-		set("rating", *in.Rating)
-		if *in.Rating == 0 {
-			set("rated_by", nil)
-		} else {
-			set("rated_by", u.ID)
-		}
-	}
-	currentStatus := fmt.Sprint(before["status"])
-	statusChanged := false
-	if in.Status != "" && in.Status != currentStatus {
-		if _, ok := TaskStatusLabels[in.Status]; !ok {
-			return nil, nil, FieldErr(map[string]string{"subtask_status": "وضعیت زیرتسک معتبر نیست."})
-		}
-		if in.Status == "done" {
-			if err := ensureTaskCanComplete(ctx, tx, in.ID); err != nil {
-				return nil, nil, err
-			}
-			set("status", in.Status)
-			cols = append(cols, "completed_at=CASE WHEN "+sets.Next(in.Status)+"='done' THEN COALESCE(completed_at, now()) ELSE NULL END")
-		} else {
-			set("status", in.Status)
-			cols = append(cols, "completed_at=NULL")
-		}
-		statusChanged = true
-	}
-	currentAssignee := toInt64(before["assignee_id"])
-	if in.AssigneeID != nil && *in.AssigneeID != currentAssignee {
-		if *in.AssigneeID == 0 {
-			set("assignee_id", nil)
-			set("current_holder_id", nil)
-		} else {
-			if err := s.sameOrgUser(ctx, *in.AssigneeID, toInt64(before["org_id"])); err != nil {
-				return nil, nil, err
-			}
-			set("assignee_id", *in.AssigneeID)
-			set("current_holder_id", *in.AssigneeID)
-			if currentStatus == "new" && !statusChanged {
-				set("status", "todo")
-				cols = append(cols, "completed_at=NULL")
-			}
-		}
+	sets := &Where{}
+	cols := []string{
+		"title=" + sets.Next(title),
+		"description=" + sets.Next(description),
+		"sub_description=" + sets.Next(description),
 	}
 	query, args := taskUpdateStatement(cols, sets, in.ID)
 	if _, err := dbExec(ctx, tx, query, args...); err != nil {
 		return nil, nil, err
 	}
-	after, err := oneWith(ctx, tx, `SELECT t.id, t.key, t.org_id, t.creator_id, t.assignee_id, t.current_holder_id, t.status,
-		t.title, COALESCE(NULLIF(t.description,''), t.sub_description) AS description, t.sub_description, t.type, t.category, t.priority, t.due_date,
-		t.estimate_hours AS est, t.spent_hours AS spent, t.rating, a.full_name AS assignee, t.resolution
-		FROM tasks t LEFT JOIN users a ON a.id=t.assignee_id WHERE t.id=?/*$1*/`, in.ID)
+	after, err := oneWith(ctx, tx, `SELECT t.id, t.key, t.title, COALESCE(NULLIF(t.description,''), t.sub_description) AS description, t.sub_description
+		FROM tasks t WHERE t.id=?/*$1*/`, in.ID)
 	return before, after, err
 }
 

@@ -1,4 +1,7 @@
+import { inject } from '@angular/core';
 import { Routes } from '@angular/router';
+import { catchError, of } from 'rxjs';
+import { ApiService } from './core/api.service';
 import { authGuard, loginGuard, permGuard } from './core/guards';
 import { Shell } from './layout/shell';
 import { Login } from './pages/login';
@@ -14,7 +17,13 @@ export const routes: Routes = [
       { path: 'tasks', loadComponent: () => import('./pages/tasks').then(m => m.TaskList), title: 'تسک‌ها' },
       { path: 'tasks/new', loadComponent: () => import('./pages/tasks').then(m => m.TaskForm), title: 'تعریف تسک' },
       { path: 'tasks/:key', loadComponent: () => import('./pages/tasks').then(m => m.TaskDetail), title: 'تسک' },
-      { path: 'tasks/:key/edit', loadComponent: () => import('./pages/tasks').then(m => m.TaskForm), title: 'ویرایش تسک' },
+      { path: 'tasks/:key/edit', loadComponent: () => import('./pages/tasks').then(m => m.TaskForm), resolve: {
+        taskData: (route: any) => {
+          const api = inject(ApiService);
+          const key = route.paramMap.get('key') || '';
+          return api.get(`tasks/${key}`).pipe(catchError((e: any) => of({ __error: e })));
+        }
+      }, title: 'ویرایش تسک' },
       { path: 'task-store', loadComponent: () => import('./pages/task-store').then(m => m.TaskStore), title: 'انبار تسک', ...page('task_store') },
       { path: 'projects', loadComponent: () => import('./pages/projects').then(m => m.Projects), title: 'پروژه‌ها', ...page('projects') },
       { path: 'projects/:id', redirectTo: 'projects/:id/board' },
