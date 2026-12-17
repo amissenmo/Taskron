@@ -218,7 +218,7 @@ export class TaskDetail implements OnInit {
   d = signal<any>(null);
   comment = ''; internal = false; resolution = ''; spent: number | null = null;
   mentionPeople: any[] = []; mentionOpen = false; mentionQuery = '';
-  attachBusy = false; resolveBusy = false;
+  attachBusy = false; resolveBusy = false; resolutionSaving = false;
   openingAttachId = signal<number | string | null>(null);
   @ViewChild('attachInput') attachInput?: ElementRef<HTMLInputElement>;
   @ViewChild('resolveInput') resolveInput?: ElementRef<HTMLInputElement>;
@@ -316,8 +316,19 @@ export class TaskDetail implements OnInit {
     });
   }
   saveResolution() {
-    this.api.patch(`tasks/${this.key}`, { resolution: this.resolution, spent_hours: this.spent }).subscribe({
-      next: () => { this.toast.ok('راه‌حل ذخیره شد؛ با بستن تسک وارد پایگاه دانش ایجنت می‌شود.'); this.load(); }, error: e => this.toast.error(e) });
+    if (this.resolutionSaving) return;
+    this.resolutionSaving = true;
+    this.api.patch(`tasks/${this.key}/resolution`, { resolution: this.resolution, spent_hours: this.spent }).subscribe({
+      next: () => {
+        this.resolutionSaving = false;
+        this.toast.ok('راه‌حل ذخیره شد؛ با بستن تسک وارد پایگاه دانش ایجنت می‌شود.');
+        this.load();
+      },
+      error: e => {
+        this.resolutionSaving = false;
+        this.toast.error(e);
+      },
+    });
   }
   send() {
     if (!this.comment.trim()) return;

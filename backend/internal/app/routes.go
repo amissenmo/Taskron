@@ -62,6 +62,7 @@ func (s *Server) registerRoutes() {
 	s.route(GET, "/tasks/categories", "tasks", "موضوعات تسک", All, s.taskCategories)
 	s.route(GET, "/tasks/{key}", "tasks", "جزئیات تسک", All, s.taskGet)
 	s.route(PATCH, "/tasks/{key}", "tasks", "ویرایش تسک", All, s.taskUpdate, sample(`{"title": "...", "priority": "high", "assignee_id": 5, "resolution": "..."}`))
+	s.route(PATCH, "/tasks/{key}/resolution", "tasks", "ذخیره راه‌حل تسک", All, s.taskResolutionSave, sample(`{"resolution": "راه‌حل نهایی", "spent_hours": 1.5}`))
 	// Super admin purges a task with everything under it (subtasks + uploaded files).
 	// Managers and the creator may only remove a task that has no work recorded on it.
 	s.route(DELETE, "/tasks/{key}", "tasks", "حذف / تخلیه کامل تسک", All, s.taskDelete)

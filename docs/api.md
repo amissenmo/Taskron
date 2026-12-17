@@ -9,7 +9,7 @@
 | auth | `/auth/login`, `/auth/me`, `/auth/password` | ورود، اطلاعات کاربر، تغییر رمز |
 | system | `/meta`, `/dashboard`, `/counters`, `/audit`, `/admin/api` | تنظیمات و وضعیت سیستم |
 | users | `/users`, `/job-titles`, `/people` | کاربران و سمتها |
-| tasks | `/tasks`, `/task-store`, `/tasks/{key}/refer`, `/tasks/{key}/attachments` | تسکها، ارجاع و فایل پیوست |
+| tasks | `/tasks`, `/task-store`, `/tasks/{key}/refer`, `/tasks/{key}/resolution`, `/tasks/{key}/attachments` | تسکها، ارجاع، راه‌حل و فایل پیوست |
 | projects | `/projects`, `/projects/{id}/board` | پروژهها و برد کانبان |
 | tickets | `/tickets`, `/mail` | پشتیبانی و پیامها |
 | supervision | `/letters`, `/reviews`, `/followups`, `/satisfaction` | نظارت |
@@ -40,6 +40,12 @@
 | DELETE | `/tasks/{key}/attachments/{id}` | حذف فایل (بارگذار، مسئول تسک یا مدیران) |
 
 حداکثر حجم هر فایل ۱۰ مگابایت است. فایلها در پوشه داده (`DATA_DIR/uploads`) نگهداری و با حذف تسک یا فایل پاک می‌شوند.
+
+## راه‌حل تسک
+
+| متد | مسیر | توضیح |
+| --- | --- | --- |
+| PATCH | `/tasks/{key}/resolution` | ذخیره راه‌حل و زمان صرف‌شده برای مدیران، مسئول تسک یا کاربر فعلیِ تسک |
 
 ## تخلیه کامل تسک
 

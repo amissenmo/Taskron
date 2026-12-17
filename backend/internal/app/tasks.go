@@ -638,6 +638,53 @@ func (s *Server) taskUpdate(w http.ResponseWriter, r *http.Request, u *User) err
 	return nil
 }
 
+func (s *Server) taskResolutionSave(w http.ResponseWriter, r *http.Request, u *User) error {
+	t, err := s.findTask(r.Context(), u, chi.URLParam(r, "key"))
+	if err != nil {
+		return err
+	}
+	if !taskActions(u, t)["resolve"].(bool) {
+		return ErrForbidden
+	}
+	var in struct {
+		Resolution *string  `json:"resolution"`
+		SpentHours *float64 `json:"spent_hours"`
+	}
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	if in.Resolution == nil {
+		return FieldErr(map[string]string{"resolution": "راه‌حل لازم است."})
+	}
+	if in.SpentHours != nil && *in.SpentHours < 0 {
+		return FieldErr(map[string]string{"spent_hours": "زمان صرف‌شده نمی‌تواند منفی باشد."})
+	}
+
+	ctx := r.Context()
+	before, err := s.one(ctx, `SELECT resolution, spent_hours AS spent FROM tasks WHERE id=?/*$1*/`, t.ID)
+	if err != nil {
+		return err
+	}
+	if in.SpentHours == nil {
+		_, err = dbExec(ctx, s.DB, `UPDATE tasks SET resolution=?/*$2*/, updated_at=now() WHERE id=?/*$1*/`, t.ID, *in.Resolution)
+	} else {
+		_, err = dbExec(ctx, s.DB, `UPDATE tasks SET resolution=?/*$2*/, spent_hours=?/*$3*/, updated_at=now() WHERE id=?/*$1*/`, t.ID, *in.Resolution, *in.SpentHours)
+	}
+	if err != nil {
+		return err
+	}
+
+	if fmt.Sprint(before["resolution"]) != *in.Resolution {
+		dbExec(ctx, s.DB, `INSERT INTO task_history(task_id, user_id, field, old_value, new_value) VALUES (?/*$1*/,?/*$2*/,'راه‌حل','','(به‌روز شد)')`, t.ID, u.ID)
+	}
+	if in.SpentHours != nil && fmt.Sprint(before["spent"]) != fmt.Sprint(*in.SpentHours) {
+		dbExec(ctx, s.DB, `INSERT INTO task_history(task_id, user_id, field, old_value, new_value) VALUES (?/*$1*/,?/*$2*/,'زمان صرف‌شده',?/*$3*/,?/*$4*/)`,
+			t.ID, u.ID, fmt.Sprint(before["spent"]), fmt.Sprint(*in.SpentHours))
+	}
+	writeJSON(w, 200, H{"ok": true})
+	return nil
+}
+
 func cleanNil(s string) string {
 	if s == "<nil>" {
 		return "—"
