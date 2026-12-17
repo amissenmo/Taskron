@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { MetaService } from '../core/meta.service';
@@ -104,7 +104,7 @@ export class Reviews implements OnInit {
     <div class="small text-muted mb-2">{{ x.created_by_name }} ({{ x.created_by_role }}) → {{ x.assigned_name || '—' }} · {{ x.created_at | fa }}@if (x.due_date) { · مهلت {{ x.due_date | fa }}}</div>
     @if (x.body) {<div class="small desc mb-2">{{ x.body }}</div>}
     <div class="small">@if (x.task_key) {<a class="mono ms-2" [routerLink]="['/tasks', x.task_key]" (click)="$event.stopPropagation()">{{ x.task_key }}</a>}@if (x.ticket_id) {<a class="mono" [routerLink]="['/tickets', x.ticket_id]" (click)="$event.stopPropagation()">{{ x.ticket_number }}</a>}</div>
-    <button class="btn btn-sm btn-light mt-2" (click)="openNotes(x)"><i class="bi bi-chat-left-text"></i> پیگیری‌ها ({{ x.notes | fa }})</button>
+    <button class="btn btn-sm btn-light mt-2" (click)="$event.stopPropagation(); openNotes(x)"><i class="bi bi-chat-left-text"></i> پیگیری‌ها ({{ x.notes | fa }})</button>
   </div></div></div>}
   @empty {<div class="col-12"><div class="card card-body text-muted text-center">موردی نیست.</div></div>}
 </div>
@@ -116,17 +116,37 @@ export class Reviews implements OnInit {
     <div class="col-md-4"><label class="form-label">مهلت پیگیری</label><app-jdate [(ngModel)]="form.due_date" /></div></div>
   <label class="form-label mt-2">شرح</label><textarea class="form-control mb-3" rows="5" [(ngModel)]="form.body"></textarea>
   <button class="btn btn-primary" (click)="create()">ارسال</button></app-modal>}
-@if (notesFor) {<app-modal [title]="'پیگیری: ' + notesFor.title" (close)="notesFor = null">
-  <div class="timeline mb-3">@for (n of notes; track n.id) {<div class="it"><div class="d-flex justify-content-between align-items-start"><div><b>{{ n.author }}</b> · <span class="text-muted">{{ n.created_at | fa }}</span></div><button class="btn btn-sm btn-outline-danger" type="button" title="حذف از نمای من" aria-label="حذف پیگیری از نمای من" (click)="dismissMessage('followup_note', n.id)"><i class="bi bi-trash"></i></button></div><div>{{ n.body }}</div></div>} @empty {<div class="small text-muted">هنوز پیگیری ثبت نشده است.</div>}</div>
-  <textarea class="form-control mb-2" rows="3" [(ngModel)]="note" placeholder="شرح پیگیری / اقدام انجام‌شده"></textarea>
-  <div class="d-flex gap-2"><select class="form-select form-select-sm" style="max-width:200px" [(ngModel)]="noteStatus"><option value="">بدون تغییر وضعیت</option>@for (s of meta.list('followup_statuses'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select>
-  <button class="btn btn-primary btn-sm" [disabled]="savingNote" (click)="addNote()">ثبت پیگیری</button></div></app-modal>}`,
+@if (notesFor) {<app-modal [title]="'پیگیری: ' + (notesFor.title || 'در حال بارگذاری')" (close)="closeNotes()">
+  <div class="border rounded-3 p-3 mb-3">
+    <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+      <div><b>{{ notesFor.created_by_name || 'گزارش‌دهنده' }}</b>@if (notesFor.created_by_role) { <span class="text-muted">({{ notesFor.created_by_role }})</span>}
+        @if (notesFor.created_at) {<div class="small text-muted">{{ notesFor.created_at | fa }}</div>}</div>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        @if (notesFor.severity_label) {<span class="badge sev-{{ notesFor.severity }}">{{ notesFor.severity_label }}</span>}
+        @if (notesFor.status_label) {<app-badge [value]="'f-' + notesFor.status" [label]="notesFor.status_label" />}
+      </div>
+    </div>
+    @if (notesFor.body) {<div class="mt-3"><b class="small">شرح اولیه درخواست</b><div class="desc mt-1">{{ notesFor.body }}</div></div>}
+    <div class="small text-muted mt-3">
+      @if (notesFor.task_key) {<div>بخش مرتبط: تسک <a class="mono" [routerLink]="['/tasks', notesFor.task_key]">{{ notesFor.task_key }}@if (notesFor.task_title) { · {{ notesFor.task_title }}}</a></div>}
+      @if (notesFor.ticket_id) {<div>بخش مرتبط: تیکت <a [routerLink]="['/tickets', notesFor.ticket_id]">{{ notesFor.ticket_number }}@if (notesFor.ticket_subject) { · {{ notesFor.ticket_subject }}}</a></div>}
+      @if (!notesFor.task_key && !notesFor.ticket_id) {<div>بخش مرتبط: اطلاع‌رسانی مدیریتی</div>}
+      <div>مسئول پیگیری: {{ notesFor.assigned_name || '—' }}@if (notesFor.assigned_role) { ({{ notesFor.assigned_role }})}</div>
+      @if (notesFor.due_date) {<div>مهلت پیگیری: {{ notesFor.due_date | fa }}</div>}
+    </div>
+  </div>
+  @if (notesLoading) {<div class="small text-muted py-2">در حال بارگذاری گفتگو…</div>}
+  @else {<div class="timeline mb-3">@for (n of notes; track n.id) {<div class="it"><div class="d-flex justify-content-between align-items-start"><div><b>{{ n.author || 'کاربر حذف‌شده' }}</b>@if (n.author_role) { <span class="text-muted">({{ n.author_role }})</span>} · <span class="text-muted">{{ n.created_at | fa }}</span></div><button class="btn btn-sm btn-outline-danger" type="button" title="حذف از نمای من" aria-label="حذف پیگیری از نمای من" (click)="dismissMessage('followup_note', n.id)"><i class="bi bi-trash"></i></button></div><div class="desc">{{ n.body }}</div></div>} @empty {<div class="small text-muted">هنوز پاسخی در این گفتگو ثبت نشده است.</div>}</div>}
+  <label class="form-label small">پاسخ به گزارش‌دهنده یا شرح اقدام</label>
+  <textarea class="form-control mb-2" rows="3" [(ngModel)]="note" placeholder="پاسخ یا اقدام انجام‌شده را بنویسید"></textarea>
+  <div class="d-flex gap-2 flex-wrap"><select class="form-select form-select-sm" style="max-width:200px" [(ngModel)]="noteStatus"><option value="">بدون تغییر وضعیت</option>@for (s of meta.list('followup_statuses'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select>
+  <button class="btn btn-primary btn-sm" [disabled]="savingNote || notesLoading" (click)="addNote()">ثبت پاسخ / وضعیت</button></div></app-modal>}`,
 })
 export class Followups implements OnInit {
-  private api = inject(ApiService); private toast = inject(ToastService); private route = inject(ActivatedRoute);
+  private api = inject(ApiService); private toast = inject(ToastService); private route = inject(ActivatedRoute); private router = inject(Router);
   meta = inject(MetaService);
   data = signal<any>(null); f: any = { status: '', severity: '' }; form: any = null; managers: any[] = [];
-  notesFor: any = null; notes: any[] = []; note = ''; noteStatus = ''; savingNote = false;
+  notesFor: any = null; notes: any[] = []; note = ''; noteStatus = ''; savingNote = false; notesLoading = false;
   ngOnInit() {
     this.meta.load();
     const qp0 = this.route.snapshot.queryParamMap;
@@ -135,6 +155,8 @@ export class Followups implements OnInit {
     this.api.get('people', { role: ['org_manager', 'project_manager', 'supervisor'] }).subscribe({ next: p => this.managers = p || [], error: () => {} });
     const qp = this.route.snapshot.queryParamMap;
     if (qp.get('task') || qp.get('ticket')) this.openForm(qp.get('title') || '', qp.get('task') || '', +(qp.get('ticket') || 0));
+    const openID = Number(qp.get('open') || 0);
+    if (openID > 0) this.openNotes({ id: openID }, false);
   }
   load(p: number) { this.api.get('followups', { ...this.f, page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
   openForm(title = '', task = '', ticket = 0) { this.form = { title, body: '', severity: 'high', assigned_to: 0, task_key: task, ticket_id: ticket, due_date: '' }; }
@@ -142,12 +164,34 @@ export class Followups implements OnInit {
     if (!(this.form?.title || '').trim()) { this.toast.error('عنوان اطلاع‌رسانی را وارد کنید.'); return; }
     this.api.post('followups', this.form).subscribe({ next: () => { this.toast.ok('به مدیریت اطلاع داده شد.'); this.form = null; this.load(1); }, error: e => this.toast.error(e) });
   }
-  openNotes(x: any) {
-    if (!x?.id) return;
-    this.notesFor = x; this.note = ''; this.noteStatus = x.status || ''; this.notes = [];
-    this.api.get(`followups/${x.id}`).subscribe({
-      next: (r: any) => this.notes = r?.notes || [],
-      error: e => { this.notesFor = null; this.toast.error(e); },
+  openNotes(x: any, updateUrl = true) {
+    const id = Number(x?.id);
+    if (!id) return;
+    this.notesFor = { id, ...x }; this.note = ''; this.noteStatus = ''; this.notes = []; this.notesLoading = true;
+    if (updateUrl && Number(this.route.snapshot.queryParamMap.get('open') || 0) !== id) {
+      this.router.navigate([], { relativeTo: this.route, queryParams: { open: id }, queryParamsHandling: 'merge', replaceUrl: true });
+    }
+    this.loadNotes(id);
+  }
+  closeNotes() {
+    this.notesFor = null; this.notes = []; this.note = ''; this.noteStatus = ''; this.notesLoading = false;
+    if (this.route.snapshot.queryParamMap.has('open')) {
+      this.router.navigate([], { relativeTo: this.route, queryParams: { open: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    }
+  }
+  private loadNotes(id: number) {
+    this.notesLoading = true;
+    this.api.get(`followups/${id}`).subscribe({
+      next: (r: any) => {
+        this.notesLoading = false;
+        if (this.notesFor?.id !== id) return;
+        this.notesFor = r?.followup || this.notesFor;
+        this.notes = r?.notes || [];
+      },
+      error: e => {
+        this.notesLoading = false;
+        if (this.notesFor?.id === id) { this.notesFor = null; this.toast.error(e); }
+      },
     });
   }
   addNote() {
@@ -156,12 +200,13 @@ export class Followups implements OnInit {
     if (!body && !this.noteStatus) { this.toast.error('متن پیگیری یا وضعیت جدید را وارد کنید.'); return; }
     this.savingNote = true;
     const target = this.notesFor;
+    const statusChanged = !!this.noteStatus && this.noteStatus !== target.status;
     this.api.post(`followups/${target.id}/notes`, { body, status: this.noteStatus }).subscribe({
       next: () => {
         this.savingNote = false;
-        this.toast.ok('ثبت شد.');
-        this.note = '';
-        this.api.get(`followups/${target.id}`).subscribe({ next: (r: any) => this.notes = r?.notes || [], error: () => {} });
+        this.toast.ok(statusChanged ? 'پاسخ و وضعیت پیگیری ثبت شد.' : 'پاسخ برای گزارش‌دهنده ثبت شد.');
+        this.note = ''; this.noteStatus = '';
+        this.loadNotes(target.id);
         this.load(this.data()?.page || 1);
       },
       error: e => { this.savingNote = false; this.toast.error(e); },
@@ -171,7 +216,7 @@ export class Followups implements OnInit {
     this.api.delete(`my-messages/${kind}/${id}`).subscribe({
       next: () => {
         this.toast.ok('پیام فقط از نمای شما حذف شد.');
-        this.api.get(`followups/${this.notesFor.id}`).subscribe({ next: (r: any) => this.notes = r?.notes || [], error: e => this.toast.error(e) });
+        this.loadNotes(this.notesFor.id);
         this.load(this.data()?.page || 1);
       },
       error: e => this.toast.error(e),

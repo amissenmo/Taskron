@@ -1,6 +1,9 @@
 package app
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -295,13 +298,16 @@ func (s *Server) followupList(w http.ResponseWriter, r *http.Request, u *User) e
 		wh.Add("f.severity=?", v)
 	}
 	sel := `f.id, f.title, f.body, f.severity, f.status, f.due_date, f.created_at, f.resolved_at, cb.full_name AS created_by_name, cb.role AS created_by_role,
-		at.full_name AS assigned_name, t.key AS task_key, k.number AS ticket_number, k.id AS ticket_id,
-		(SELECT count(*) FROM followup_notes n WHERE n.followup_id=f.id) AS notes`
+		at.full_name AS assigned_name, at.role AS assigned_role, t.key AS task_key, t.title AS task_title,
+		k.number AS ticket_number, k.subject AS ticket_subject, k.id AS ticket_id`
 	base := `FROM followups f LEFT JOIN users cb ON cb.id=f.created_by LEFT JOIN users at ON at.id=f.assigned_to LEFT JOIN tasks t ON t.id=f.task_id LEFT JOIN tickets k ON k.id=f.ticket_id WHERE ` + wh.SQL()
 	order := "CASE f.status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END, FIELD(f.severity,'critical','high','normal','info'), f.created_at DESC"
 	if wantsExcel(r) {
 		items, err := s.list(r.Context(), "SELECT "+sel+" "+base+" ORDER BY "+order, wh.Args...)
 		if err != nil {
+			return err
+		}
+		if err := s.addFollowupNoteCounts(r.Context(), items, u.ID); err != nil {
 			return err
 		}
 		rows := [][]any{}
@@ -314,12 +320,45 @@ func (s *Server) followupList(w http.ResponseWriter, r *http.Request, u *User) e
 	if err != nil {
 		return err
 	}
-	for _, m := range res["results"].([]map[string]any) {
+	items := res["results"].([]map[string]any)
+	if err := s.addFollowupNoteCounts(r.Context(), items, u.ID); err != nil {
+		return err
+	}
+	for _, m := range items {
 		m["status_label"] = FollowupStatusLabels[fmt.Sprint(m["status"])]
 		m["severity_label"] = SeverityLabels[fmt.Sprint(m["severity"])]
 		m["created_by_role"] = RoleLabels[fmt.Sprint(m["created_by_role"])]
+		m["assigned_role"] = RoleLabels[fmt.Sprint(m["assigned_role"])]
 	}
 	writeJSON(w, 200, res)
+	return nil
+}
+
+func (s *Server) addFollowupNoteCounts(ctx context.Context, items []map[string]any, userID int64) error {
+	if len(items) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(items))
+	for _, item := range items {
+		ids = append(ids, toInt64(item["id"]))
+		item["notes"] = int64(0)
+	}
+	wh := &Where{}
+	wh.Add("n.followup_id IN (?)", ids)
+	wh.Add("NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=? AND d.kind='followup_note' AND d.message_id=n.id)", userID)
+	counts, err := s.list(ctx, `SELECT n.followup_id, count(*) AS notes FROM followup_notes n WHERE `+wh.SQL()+` GROUP BY n.followup_id`, wh.Args...)
+	if err != nil {
+		return err
+	}
+	byID := make(map[int64]any, len(counts))
+	for _, count := range counts {
+		byID[toInt64(count["followup_id"])] = count["notes"]
+	}
+	for _, item := range items {
+		if count, ok := byID[toInt64(item["id"])]; ok {
+			item["notes"] = count
+		}
+	}
 	return nil
 }
 
@@ -364,7 +403,7 @@ func (s *Server) followupCreate(w http.ResponseWriter, r *http.Request, u *User)
 		return err
 	}
 	if in.AssignedTo != 0 && in.AssignedTo != u.ID {
-		s.notify(ctx, in.AssignedTo, fmt.Sprintf("اطلاع‌رسانی %s از %s: %s", SeverityLabels[in.Severity], u.FullName, in.Title), "/followups")
+		s.notify(ctx, in.AssignedTo, fmt.Sprintf("اطلاع‌رسانی %s از %s: %s", SeverityLabels[in.Severity], u.FullName, in.Title), fmt.Sprintf("/followups?open=%d", id))
 	}
 	writeJSON(w, 201, H{"id": id})
 	return nil
@@ -381,18 +420,30 @@ func (s *Server) followupGet(w http.ResponseWriter, r *http.Request, u *User) er
 		wh.Add("(f.created_by=? OR f.assigned_to=?)", u.ID, u.ID)
 	}
 	wh.Add("f.id=?", id)
-	var exists int64
-	if err := dbQueryRow(r.Context(), s.DB, `SELECT f.id FROM followups f WHERE `+wh.SQL(), wh.Args...).Scan(&exists); err != nil {
-		return ErrNotFound
+	followup, err := s.one(r.Context(), `SELECT f.id, f.title, f.body, f.severity, f.status, f.due_date, f.created_at, f.resolved_at,
+		f.created_by, f.assigned_to, f.task_id, f.ticket_id, cb.full_name AS created_by_name, cb.role AS created_by_role,
+		at.full_name AS assigned_name, at.role AS assigned_role, t.key AS task_key, t.title AS task_title,
+		k.number AS ticket_number, k.subject AS ticket_subject
+		FROM followups f LEFT JOIN users cb ON cb.id=f.created_by LEFT JOIN users at ON at.id=f.assigned_to
+		LEFT JOIN tasks t ON t.id=f.task_id LEFT JOIN tickets k ON k.id=f.ticket_id WHERE `+wh.SQL(), wh.Args...)
+	if err != nil {
+		return err
 	}
-	notes, err := s.list(r.Context(), `SELECT n.id, n.body, n.created_at, u.full_name AS author FROM followup_notes n
+	followup["status_label"] = FollowupStatusLabels[fmt.Sprint(followup["status"])]
+	followup["severity_label"] = SeverityLabels[fmt.Sprint(followup["severity"])]
+	followup["created_by_role"] = RoleLabels[fmt.Sprint(followup["created_by_role"])]
+	followup["assigned_role"] = RoleLabels[fmt.Sprint(followup["assigned_role"])]
+	notes, err := s.list(r.Context(), `SELECT n.id, n.body, n.created_at, u.full_name AS author, u.role AS author_role FROM followup_notes n
 		LEFT JOIN users u ON u.id=n.author_id WHERE n.followup_id=?/*$1*/
 		AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$2*/ AND d.kind='followup_note' AND d.message_id=n.id)
 		ORDER BY n.created_at`, id, u.ID)
 	if err != nil {
 		return err
 	}
-	writeJSON(w, 200, H{"notes": notes})
+	for _, note := range notes {
+		note["author_role"] = RoleLabels[fmt.Sprint(note["author_role"])]
+	}
+	writeJSON(w, 200, H{"followup": followup, "notes": notes})
 	return nil
 }
 
@@ -409,25 +460,93 @@ func (s *Server) followupNote(w http.ResponseWriter, r *http.Request, u *User) e
 		return err
 	}
 	ctx := r.Context()
+	in.Body = strings.TrimSpace(in.Body)
+	in.Status = strings.TrimSpace(in.Status)
+	if in.Status != "" {
+		if _, ok := FollowupStatusLabels[in.Status]; !ok {
+			return FieldErr(map[string]string{"status": "وضعیت پیگیری معتبر نیست."})
+		}
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	var creator, assigned *int64
 	var org int64
-	if err := dbQueryRow(ctx, s.DB, `SELECT org_id, created_by, assigned_to FROM followups WHERE id=?/*$1*/`, id).Scan(&org, &creator, &assigned); err != nil || (!u.Is(SA) && org != u.OrgID) {
+	var title, currentStatus string
+	err = dbQueryRow(ctx, tx, `SELECT org_id, created_by, assigned_to, title, status FROM followups WHERE id=?/*$1*/ FOR UPDATE`, id).Scan(&org, &creator, &assigned, &title, &currentStatus)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if !u.Is(SA) && org != u.OrgID {
 		return ErrNotFound
 	}
 	if !u.Is(SA) && !is(creator, u.ID) && !is(assigned, u.ID) {
 		return ErrForbidden
 	}
-	if strings.TrimSpace(in.Body) != "" {
-		dbExec(ctx, s.DB, `INSERT INTO followup_notes(followup_id, author_id, body) VALUES (?/*$1*/,?/*$2*/,?/*$3*/)`, id, u.ID, in.Body)
+	statusChanged, err := followupStatusChanged(currentStatus, in.Status)
+	if err != nil {
+		return err
 	}
-	if _, ok := FollowupStatusLabels[in.Status]; ok {
-		dbExec(ctx, s.DB, `UPDATE followups SET status=?/*$2*/, resolved_at=CASE WHEN ?/*$2*/='resolved' THEN now() ELSE NULL END WHERE id=?/*$1*/`, id, in.Status)
+	if in.Body == "" && !statusChanged {
+		return FieldErr(map[string]string{"body": "شرح پاسخ یا تغییر وضعیت لازم است."})
 	}
-	for _, p := range []*int64{creator, assigned} {
-		if p != nil && *p != u.ID {
-			s.notify(ctx, *p, fmt.Sprintf("پیگیری جدید از %s", u.FullName), "/followups")
+
+	if in.Body != "" {
+		if _, err := dbExec(ctx, tx, `INSERT INTO followup_notes(followup_id, author_id, body) VALUES (?/*$1*/,?/*$2*/,?/*$3*/)`, id, u.ID, in.Body); err != nil {
+			return err
 		}
+	}
+	if statusChanged {
+		if _, err := dbExec(ctx, tx, `UPDATE followups SET status=?/*$1*/, resolved_at=CASE WHEN ?/*$1*/='resolved' THEN now() ELSE NULL END WHERE id=?/*$2*/`, in.Status, id); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+
+	link := fmt.Sprintf("/followups?open=%d", id)
+	notice := fmt.Sprintf("پاسخ جدید در پیگیری «%s» از %s ثبت شد.", title, u.FullName)
+	if statusChanged {
+		notice = fmt.Sprintf("وضعیت پیگیری «%s» به «%s» تغییر کرد.", title, FollowupStatusLabels[in.Status])
+		if in.Body != "" {
+			notice += fmt.Sprintf(" پاسخ جدید از %s هم ثبت شد.", u.FullName)
+		}
+	}
+	for _, recipient := range followupRecipients(creator, assigned, u.ID) {
+		s.notify(ctx, recipient, notice, link)
 	}
 	writeJSON(w, 200, H{"ok": true})
 	return nil
+}
+
+func followupStatusChanged(current, requested string) (bool, error) {
+	if requested == "" {
+		return false, nil
+	}
+	if _, ok := FollowupStatusLabels[requested]; !ok {
+		return false, FieldErr(map[string]string{"status": "وضعیت پیگیری معتبر نیست."})
+	}
+	return current != requested, nil
+}
+
+func followupRecipients(creator, assigned *int64, actorID int64) []int64 {
+	recipients := make([]int64, 0, 2)
+	seen := make(map[int64]struct{}, 2)
+	for _, participant := range []*int64{creator, assigned} {
+		if participant == nil || *participant == actorID {
+			continue
+		}
+		if _, ok := seen[*participant]; ok {
+			continue
+		}
+		seen[*participant] = struct{}{}
+		recipients = append(recipients, *participant)
+	}
+	return recipients
 }
