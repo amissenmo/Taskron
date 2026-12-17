@@ -24,14 +24,14 @@ import { FaPipe } from './pipes';
       <hr>
       <div class="d-flex align-items-center gap-2 flex-wrap">
         <span class="small">این راهکار مفید بود؟</span>
-        <button class="btn btn-sm" [class.btn-success]="vote === 1" [class.btn-outline-success]="vote !== 1" (click)="setVote(1)"><i class="bi bi-hand-thumbs-up"></i> لایک</button>
-        <button class="btn btn-sm" [class.btn-danger]="vote === -1" [class.btn-outline-danger]="vote !== -1" (click)="setVote(-1)"><i class="bi bi-hand-thumbs-down"></i> دیسلایک</button>
+        <button class="btn btn-sm" [class.btn-success]="vote === 1" [class.btn-outline-success]="vote !== 1" [disabled]="sending() || sent()" (click)="setVote(1)"><i class="bi bi-hand-thumbs-up"></i> لایک</button>
+        <button class="btn btn-sm" [class.btn-danger]="vote === -1" [class.btn-outline-danger]="vote !== -1" [disabled]="sending() || sent()" (click)="setVote(-1)"><i class="bi bi-hand-thumbs-down"></i> دیسلایک</button>
+        @if (sent()) {<span class="small text-success"><i class="bi bi-check2"></i> بازخورد شما ثبت شد</span>}
       </div>
-      @if (vote) {<div class="mt-2">
+      @if (vote && !sent()) {<div class="mt-2">
         <label class="form-label small mb-1">توضیحات (اختیاری): {{ vote === -1 ? 'اگر به روش دیگری حل شد، بنویسید چطور؛ ایجنت دفعه بعد همین را پیشنهاد می‌دهد.' : 'نکته تکمیلی برای همکاران بعدی' }}</label>
-        <textarea class="form-control form-control-sm" rows="3" [(ngModel)]="comment"></textarea>
-        <button class="btn btn-sm btn-primary mt-2" (click)="send()" [disabled]="sending()">ثبت بازخورد</button>
-        @if (sent()) {<span class="small text-success me-2"><i class="bi bi-check2"></i> ثبت شد</span>}
+        <textarea class="form-control form-control-sm" rows="3" [(ngModel)]="comment" [disabled]="sending()"></textarea>
+        <button class="btn btn-sm btn-primary mt-2" (click)="send()" [disabled]="sending()">{{ sending() ? 'در حال ثبت…' : 'ثبت بازخورد' }}</button>
       </div>}
     }
   </div></div>`,
@@ -54,9 +54,10 @@ export class AgentPanel implements OnInit {
       error: e => { this.busy.set(false); this.toast.error(e); },
     });
   }
-  setVote(v: number) { this.vote = v; this.sent.set(false); if (v === 1) this.send(); }
+  setVote(v: number) { if (this.sent() || this.sending()) return; this.vote = v; if (v === 1) this.send(); }
   send() {
-    if (this.sending() || !this.vote) return;
+    // One feedback per suggestion: once saved, the form closes and cannot be sent again.
+    if (this.sending() || this.sent() || !this.vote) return;
     this.sending.set(true);
     this.api.post('agent/feedback', { suggestion_id: this.res().suggestion_id, vote: this.vote, comment: this.comment }).subscribe({
       next: (r: any) => { this.sending.set(false); this.sent.set(true); this.toast.ok(r.detail); },
