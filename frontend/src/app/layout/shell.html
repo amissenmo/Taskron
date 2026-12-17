@@ -22,7 +22,6 @@
     <button class="btn btn-light icon-btn theme-toggle" (click)="toggleTheme()" [title]="dark() ? 'حالت روشن' : 'حالت تاریک'"><i class="bi" [class.bi-sun]="dark()" [class.bi-moon-stars]="!dark()"></i></button>
     @if (url() !== '/dashboard') {
       <div class="navbtns">
-        @if (canBack()) {<button type="button" class="icon-btn" (click)="back()" title="بازگشت به صفحه قبل"><i class="bi bi-arrow-right"></i></button>}
         <button type="button" class="icon-btn" (click)="closePage()" title="بستن و بازگشت به داشبورد"><i class="bi bi-x-lg"></i></button>
       </div>
     }
@@ -56,7 +55,7 @@
     </div>
   </header>
   <nav class="crumbs" aria-label="مسیر صفحه">
-    <button type="button" class="back-top" (click)="floatingBack()" title="برگشت به صفحه قبلی"><i class="bi bi-arrow-right ms-1"></i>برگشت</button>
+    @if (url() !== '/dashboard') {<button type="button" class="back-top" (click)="back()" title="برگشت به صفحه قبلی"><i class="bi bi-arrow-right ms-1"></i>برگشت</button>}
     @for (c of crumbs(); track c.link; let last = $last) {
       @if (!last) {<a [routerLink]="c.link">{{ c.label }}</a><span class="sep">/</span>}
       @else {<span class="now">{{ c.label }}</span>}

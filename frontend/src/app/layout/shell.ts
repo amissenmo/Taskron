@@ -89,7 +89,6 @@ export class Shell implements OnInit, OnDestroy {
   }
 
   closePage() { this.history.set(['/dashboard']); this.cursor.set(0); this.router.navigateByUrl('/dashboard'); }
-  floatingBack() { if (this.canBack()) this.back(); else this.closePage(); }
   poll() { this.api.get('counters').subscribe({ next: r => this.counters.set(r), error: () => {} }); }
   onType(v: string) { this.q = v; this.showHits = true; this.q$.next(v); }
   submitSearch() { this.showHits = false; if (this.q.trim()) this.router.navigate(['/tasks'], { queryParams: { q: this.q.trim() } }); }

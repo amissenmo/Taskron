@@ -19,7 +19,7 @@
   </div>
   <div class="d-flex gap-2 flex-wrap">
     @if (a.refer) {<button class="btn btn-sm btn-primary" (click)="openRefer()"><i class="bi bi-signpost-split ms-1"></i>ارجاع</button>}
-    @if (a.subtask) {<a class="btn btn-sm btn-outline-primary" routerLink="/tasks/new" [queryParams]="{parent: t.key}"><i class="bi bi-diagram-2 ms-1"></i>زیرتسک</a>}
+    @if (a.subtask) {<button type="button" class="btn btn-sm btn-outline-primary" (click)="openSubtask()"><i class="bi bi-diagram-2 ms-1"></i>زیرتسک</button>}
     @if (a.edit) {<a class="btn btn-sm btn-light" [routerLink]="['/tasks', t.key, 'edit']"><i class="bi bi-pencil"></i> ویرایش</a>}
     @if (auth.can('code_reviews') && t.assignee_id === auth.user()?.id) {<a class="btn btn-sm btn-light" routerLink="/reviews" [queryParams]="{task: t.key}"><i class="bi bi-code-square"></i> ارسال سورس</a>}
     @if (auth.can('followups')) {<a class="btn btn-sm btn-light" routerLink="/followups" [queryParams]="{task: t.key, title: t.title}"><i class="bi bi-flag"></i> اطلاع به مدیریت</a>}
@@ -79,7 +79,7 @@
     </div></div>
 
     <div class="card mb-4"><div class="card-header d-flex justify-content-between"><span>زیرتسک‌ها ({{ t.subtask_done | fa }} از {{ t.subtask_count | fa }})</span>
-      @if (a.subtask) {<a class="small" routerLink="/tasks/new" [queryParams]="{parent: t.key}">+ افزودن زیرتسک</a>}</div>
+    @if (a.subtask) {<button type="button" class="btn btn-sm btn-link p-0" (click)="openSubtask()">+ افزودن زیرتسک</button>}</div>
       @if (subDescriptions().length) {
         <div class="card-body pt-2">
           @for (sd of subDescriptions(); track sd.key) {
@@ -200,6 +200,30 @@
       @else if (pickQ.trim()) {در حال جستجوی «{{ pickQ }}»}
     </span>
   </div>
+</app-modal>}
+
+@if (subtaskOpen()) {
+<app-modal title="افزودن زیرتسک برای {{ t.key }}" (close)="subtaskOpen.set(false)" width="640px">
+  <p class="small text-muted">زیرتسک جدید به «{{ t.title }}» پیوند می‌خورد. می‌توانید این فرم را دوباره باز کنید و زیرتسک‌های بیشتری اضافه کنید.</p>
+  <form (ngSubmit)="saveSubtask()">
+    <label class="form-label" for="subtask-title">عنوان زیرتسک</label>
+    <input id="subtask-title" class="form-control mb-3" name="subtaskTitle" [(ngModel)]="subtaskForm.title" maxlength="250" required>
+    <label class="form-label" for="subtask-description">شرح (اختیاری)</label>
+    <textarea id="subtask-description" class="form-control mb-3" name="subtaskDescription" rows="4" [(ngModel)]="subtaskForm.description"></textarea>
+    @if (auth.can('tasks_manage') && subtaskPeople.length) {
+      <label class="form-label" for="subtask-assignee">مسئول انجام (اختیاری)</label>
+      <select id="subtask-assignee" class="form-select mb-3" name="subtaskAssignee" [(ngModel)]="subtaskForm.assignee_id">
+        <option [ngValue]="0">فعلاً بدون مسئول</option>
+        @for (p of subtaskPeople; track p.id) {<option [ngValue]="p.id">{{ p.name }} · {{ p.role_label }}</option>}
+      </select>
+    }
+    <div class="d-flex gap-2 justify-content-end">
+      <button type="button" class="btn btn-light" (click)="subtaskOpen.set(false)">انصراف</button>
+      <button type="submit" class="btn btn-primary" [disabled]="subtaskBusy || !subtaskForm.title.trim()">
+        @if (subtaskBusy) {<span class="spinner-border spinner-border-sm ms-1"></span>}ثبت زیرتسک
+      </button>
+    </div>
+  </form>
 </app-modal>}
 
 @if (closeOpen) {

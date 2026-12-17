@@ -222,6 +222,8 @@ export class TaskDetail implements OnInit {
   @ViewChild('attachInput') attachInput?: ElementRef<HTMLInputElement>;
   @ViewChild('resolveInput') resolveInput?: ElementRef<HTMLInputElement>;
   referOpen = signal(false); targets = signal<any>({ people: [], units: [] }); ref: any = { to_user: 0, to_unit: 0, note: '' };
+  subtaskOpen = signal(false); subtaskBusy = false; subtaskPeople: any[] = [];
+  subtaskForm: any = { title: '', description: '', assignee_id: 0 };
   closeOpen = false; closeStatus = 'done'; busy = false;
   referToMe: any = null;
   pickQ = ''; showPick = false; selPerson: any = null;
@@ -312,6 +314,42 @@ export class TaskDetail implements OnInit {
     if (!this.comment.trim()) return;
     this.api.post(`tasks/${this.key}/comments`, { body: this.comment, internal: this.internal }).subscribe({
       next: () => { this.comment = ''; this.internal = false; this.load(); }, error: e => this.toast.error(e) });
+  }
+  openSubtask() {
+    this.subtaskForm = { title: '', description: '', assignee_id: 0 };
+    this.subtaskOpen.set(true);
+    if (this.auth.can('tasks_manage')) {
+      this.api.get('people', { role: ['developer', 'support', 'supervisor', 'project_manager'] }).subscribe({
+        next: people => this.subtaskPeople = people || [],
+        error: e => this.toast.error(e, 'فهرست مسئولان بارگذاری نشد.'),
+      });
+    }
+  }
+  saveSubtask() {
+    const parent = this.d()?.task;
+    const title = this.subtaskForm.title.trim();
+    if (!parent || !title || this.subtaskBusy) return;
+    this.subtaskBusy = true;
+    this.api.post('tasks', {
+      title,
+      description: this.subtaskForm.description.trim(),
+      parent_key: parent.key,
+      type: parent.type,
+      category: parent.category || '',
+      priority: parent.priority,
+      assignee_id: +this.subtaskForm.assignee_id || 0,
+    }).subscribe({
+      next: (r: any) => {
+        this.subtaskBusy = false;
+        this.subtaskOpen.set(false);
+        this.toast.ok(`زیرتسک ${r.key} ثبت شد.`);
+        this.load();
+      },
+      error: e => {
+        this.subtaskBusy = false;
+        this.toast.error(e);
+      },
+    });
   }
   openRefer() {
     this.ref = { to_user: 0, to_unit: 0, note: '' };
