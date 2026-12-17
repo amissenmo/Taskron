@@ -62,7 +62,7 @@ func (s *Server) registerRoutes() {
 	s.route(POST, "/tasks", "tasks", "تعریف تسک یا زیرتسک", All, s.taskCreate, sample(`{"title": "خطای ورود با کد ملی", "type": "bug", "category": "ورود", "priority": "high", "project_id": 1, "parent_key": "", "due_date": "1405/10/01"}`))
 	s.route(GET, "/tasks/categories", "tasks", "موضوعات تسک", All, s.taskCategories)
 	s.route(GET, "/tasks/{key}", "tasks", "جزئیات تسک", All, s.taskGet)
-	s.route(PATCH, "/tasks/{key}", "tasks", "ویرایش تسک", All, s.taskUpdate, sample(`{"title": "...", "priority": "high", "assignee_id": 5, "resolution": "..."}`))
+	s.route(PATCH, "/tasks/{key}", "tasks", "ویرایش تسک", All, s.taskUpdate, sample(`{"title": "...", "status": "in_progress", "priority": "high", "assignee_id": 5, "resolution": "...", "subtask_updates": [{"id": 12, "title": "...", "description": "...", "type": "task", "category": "", "priority": "high", "status": "todo", "assignee_id": 5, "due_date": "", "estimate_hours": 2, "spent_hours": 0, "resolution": "", "rating": 0}]}`))
 	s.route(PATCH, "/tasks/{key}/resolution", "tasks", "ذخیره راه‌حل تسک", All, s.taskResolutionSave, sample(`{"resolution": "راه‌حل نهایی", "spent_hours": 1.5}`))
 	// Super admin purges a task with everything under it (subtasks + uploaded files).
 	// Managers and the creator may only remove a task that has no work recorded on it.

@@ -241,7 +241,7 @@ func (s *Server) taskGet(w http.ResponseWriter, r *http.Request, u *User) error 
 	if t.ParentID != nil {
 		m["parent"], _ = s.one(ctx, `SELECT id, key, title, status FROM tasks WHERE id=?/*$1*/`, *t.ParentID)
 	}
-	subs, _ := s.list(ctx, "SELECT "+taskCols+", t.sub_description "+taskJoins+" WHERE t.parent_id=?/*$1*/ ORDER BY t.id", t.ID)
+	subs, _ := s.list(ctx, "SELECT "+taskCols+", t.description, t.sub_description, t.resolution "+taskJoins+" WHERE t.parent_id=?/*$1*/ ORDER BY t.id", t.ID)
 	for _, x := range subs {
 		labelTask(x)
 	}
@@ -286,7 +286,7 @@ type taskIn struct {
 	Category      string   `json:"category"`
 	Priority      string   `json:"priority"`
 	Status        string   `json:"status"`
-	ProjectID     int64    `json:"project_id"`
+	ProjectID     *int64   `json:"project_id"`
 	ParentKey     string   `json:"parent_key"`
 	AssigneeID    int64    `json:"assignee_id"`
 	ReferToID     int64    `json:"refer_to_id"` // customer / support: the supervisor to send it to
@@ -303,7 +303,24 @@ type taskIn struct {
 		Title       string `json:"title"`
 		Description string `json:"description"`
 	} `json:"subtask_details"`
-	SubDescription string `json:"sub_description"` // description of this task when it is itself a subtask
+	SubtaskUpdates []taskSubtaskUpdate `json:"subtask_updates"`
+	SubDescription string              `json:"sub_description"` // description of this task when it is itself a subtask
+}
+
+type taskSubtaskUpdate struct {
+	ID            int64    `json:"id"`
+	Title         string   `json:"title"`
+	Description   string   `json:"description"`
+	Type          string   `json:"type"`
+	Category      string   `json:"category"`
+	Priority      string   `json:"priority"`
+	Status        string   `json:"status"`
+	AssigneeID    *int64   `json:"assignee_id"`
+	DueDate       string   `json:"due_date"`
+	EstimateHours *float64 `json:"estimate_hours"`
+	SpentHours    *float64 `json:"spent_hours"`
+	Resolution    *string  `json:"resolution"`
+	Rating        *int     `json:"rating"`
 }
 
 func (s *Server) nextTaskKey(ctx context.Context, tx *sql.Tx, projectID *int64, id int64) (string, error) {
@@ -327,6 +344,10 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, u *User) err
 	ctx := r.Context()
 	errs := map[string]string{}
 	in.Title = strings.TrimSpace(in.Title)
+	projectInput := int64(0)
+	if in.ProjectID != nil {
+		projectInput = *in.ProjectID
+	}
 	if in.Title == "" {
 		errs["title"] = "عنوان لازم است."
 	}
@@ -360,10 +381,10 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, u *User) err
 		if !u.Is(SA, OM, PM, SV, SUP, CUS) {
 			return Err(403, "مهندس نرم‌افزار فقط زیرتسک تعریف می‌کند؛ تسک اصلی را مدیر پروژه، ناظر یا مشتری تعریف می‌کند.")
 		}
-		if in.ProjectID != 0 {
+		if projectInput != 0 {
 			var po int64
 			var cust *int64
-			if err := dbQueryRow(ctx, s.DB, `SELECT org_id, customer_id FROM projects WHERE id=?/*$1*/`, in.ProjectID).Scan(&po, &cust); err != nil {
+			if err := dbQueryRow(ctx, s.DB, `SELECT org_id, customer_id FROM projects WHERE id=?/*$1*/`, projectInput).Scan(&po, &cust); err != nil {
 				errs["project_id"] = "پروژه معتبر نیست."
 			} else if !u.Is(SA) && po != u.OrgID {
 				errs["project_id"] = "پروژه متعلق به سازمان شما نیست."
@@ -371,7 +392,7 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, u *User) err
 				errs["project_id"] = "این پروژه متعلق به شما نیست."
 			} else {
 				orgID = po
-				pid := in.ProjectID
+				pid := projectInput
 				projectID = &pid
 			}
 		}
@@ -554,12 +575,30 @@ func (s *Server) taskUpdate(w http.ResponseWriter, r *http.Request, u *User) err
 		return err
 	}
 	ctx := r.Context()
-	before, _ := s.one(ctx, `SELECT t.title, t.description, t.type, t.category, t.priority, t.due_date, t.estimate_hours AS est, t.spent_hours AS spent, t.rating, a.full_name AS assignee, t.assignee_id, t.resolution
-		FROM tasks t LEFT JOIN users a ON a.id=t.assignee_id WHERE t.id=?/*$1*/`, t.ID)
+	if len(in.SubtaskUpdates) > 0 && !u.IsManager() {
+		return ErrForbidden
+	}
+	if in.Status != "" && !u.IsManager() {
+		return ErrForbidden
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	before, err := oneWith(ctx, tx, `SELECT t.id, t.key, t.org_id, t.project_id, t.creator_id, t.assignee_id, t.current_holder_id, t.status,
+		t.title, t.description, t.type, t.category, t.priority, t.due_date, t.estimate_hours AS est, t.spent_hours AS spent,
+		t.rating, a.full_name AS assignee, t.resolution
+		FROM tasks t LEFT JOIN users a ON a.id=t.assignee_id WHERE t.id=?/*$1*/ FOR UPDATE`, t.ID)
+	if err != nil {
+		return err
+	}
 	sets := &Where{}
 	var cols []string
 	set := func(col string, v any) { cols = append(cols, col+"="+sets.Next(v)) }
 	errs := map[string]string{}
+	projectID := toInt64(before["project_id"])
+	projectChanged := false
 	if act["edit"].(bool) {
 		if strings.TrimSpace(in.Title) != "" {
 			set("title", strings.TrimSpace(in.Title))
@@ -573,7 +612,41 @@ func (s *Server) taskUpdate(w http.ResponseWriter, r *http.Request, u *User) err
 			set("priority", in.Priority)
 		}
 		set("due_date", optDate(in.DueDate, "due_date", errs))
-		set("estimate_hours", in.EstimateHours)
+		if in.ProjectID != nil && *in.ProjectID != projectID {
+			if *in.ProjectID == 0 {
+				set("project_id", nil)
+				projectChanged = true
+				projectID = 0
+			} else {
+				var projectOrg int64
+				if err := dbQueryRow(ctx, tx, `SELECT org_id FROM projects WHERE id=?/*$1*/`, *in.ProjectID).Scan(&projectOrg); err != nil || projectOrg != toInt64(before["org_id"]) {
+					errs["project_id"] = "پروژه باید متعلق به همین سازمان باشد."
+				} else {
+					set("project_id", *in.ProjectID)
+					projectChanged = true
+					projectID = *in.ProjectID
+				}
+			}
+		}
+		if in.EstimateHours != nil && *in.EstimateHours < 0 {
+			errs["estimate_hours"] = "تخمین ساعت نمی‌تواند منفی باشد."
+		} else {
+			set("estimate_hours", in.EstimateHours)
+		}
+		if in.Status != "" && in.Status != fmt.Sprint(before["status"]) {
+			if _, ok := TaskStatusLabels[in.Status]; !ok {
+				errs["status"] = "وضعیت تسک معتبر نیست."
+			} else if in.Status == "done" {
+				if err := ensureTaskCanComplete(ctx, tx, t.ID); err != nil {
+					return err
+				}
+				set("status", in.Status)
+				cols = append(cols, "completed_at=CASE WHEN "+sets.Next(in.Status)+"='done' THEN COALESCE(completed_at, now()) ELSE NULL END")
+			} else {
+				set("status", in.Status)
+				cols = append(cols, "completed_at=NULL")
+			}
+		}
 		if in.Rating != nil {
 			if *in.Rating < 0 || *in.Rating > 5 {
 				errs["rating"] = "امتیاز تسک باید بین ۰ تا ۵ ستاره باشد."
@@ -590,20 +663,26 @@ func (s *Server) taskUpdate(w http.ResponseWriter, r *http.Request, u *User) err
 	if act["assign"].(bool) && in.AssigneeID != toInt64(before["assignee_id"]) {
 		if in.AssigneeID == 0 {
 			set("assignee_id", nil)
+			set("current_holder_id", nil)
 		} else {
 			if err := s.sameOrgUser(ctx, in.AssigneeID, t.OrgID); err != nil {
 				return err
 			}
 			set("assignee_id", in.AssigneeID)
 			set("current_holder_id", in.AssigneeID)
-			if t.Status == "new" {
+			if fmt.Sprint(before["status"]) == "new" && (in.Status == "" || in.Status == fmt.Sprint(before["status"])) {
 				set("status", "todo")
+				cols = append(cols, "completed_at=NULL")
 			}
 		}
 	}
 	if act["resolve"].(bool) {
 		if in.SpentHours != nil {
-			set("spent_hours", *in.SpentHours)
+			if *in.SpentHours < 0 {
+				errs["spent_hours"] = "زمان صرف‌شده نمی‌تواند منفی باشد."
+			} else {
+				set("spent_hours", *in.SpentHours)
+			}
 		}
 		if in.Resolution != nil {
 			set("resolution", *in.Resolution)
@@ -612,32 +691,302 @@ func (s *Server) taskUpdate(w http.ResponseWriter, r *http.Request, u *User) err
 	if len(errs) > 0 {
 		return FieldErr(errs)
 	}
-	if len(cols) == 0 {
+	if len(cols) == 0 && len(in.SubtaskUpdates) == 0 {
 		return ErrForbidden
 	}
-	args := append(sets.Args, t.ID)
-	q := fmt.Sprintf("UPDATE tasks SET %s, updated_at=now() WHERE id=$%d", strings.Join(cols, ", "), len(args))
-	if _, err := dbExec(ctx, s.DB, q, args...); err != nil {
+	if len(cols) > 0 {
+		query, args := taskUpdateStatement(cols, sets, t.ID)
+		if _, err := dbExec(ctx, tx, query, args...); err != nil {
+			return err
+		}
+	}
+	var reindexSubtaskIDs []int64
+	if projectChanged {
+		reindexSubtaskIDs, err = syncTaskSubtaskProjects(ctx, tx, t.ID, projectID, u.ID)
+		if err != nil {
+			return err
+		}
+	}
+	beforeSubs := make([]map[string]any, 0, len(in.SubtaskUpdates))
+	afterSubs := make([]map[string]any, 0, len(in.SubtaskUpdates))
+	seenSubs := make(map[int64]struct{}, len(in.SubtaskUpdates))
+	for _, update := range in.SubtaskUpdates {
+		if update.ID <= 0 {
+			return FieldErr(map[string]string{"subtask_updates": "شناسه یکی از زیرتسک‌ها معتبر نیست."})
+		}
+		if _, exists := seenSubs[update.ID]; exists {
+			return FieldErr(map[string]string{"subtask_updates": "یک زیرتسک بیش از یک بار ارسال شده است."})
+		}
+		seenSubs[update.ID] = struct{}{}
+		subBefore, subAfter, err := s.updateTaskSubtask(ctx, tx, t.ID, u, update)
+		if err != nil {
+			return err
+		}
+		beforeSubs = append(beforeSubs, subBefore)
+		afterSubs = append(afterSubs, subAfter)
+	}
+	after, err := oneWith(ctx, tx, `SELECT t.id, t.key, t.project_id, t.creator_id, t.assignee_id, t.current_holder_id, t.status, t.title, t.description,
+		t.type, t.category, t.priority, t.due_date, t.estimate_hours AS est, t.spent_hours AS spent, t.rating,
+		a.full_name AS assignee, t.resolution
+		FROM tasks t LEFT JOIN users a ON a.id=t.assignee_id WHERE t.id=?/*$1*/`, t.ID)
+	if err != nil {
+		return err
+	}
+	labels := map[string]string{"title": "عنوان", "type": "نوع", "category": "موضوع", "priority": "اولویت", "status": "وضعیت", "project_id": "پروژه", "due_date": "ددلاین", "est": "تخمین", "spent": "زمان صرف‌شده", "rating": "امتیاز تسک", "assignee": "مسئول", "description": "شرح", "resolution": "راه‌حل"}
+	if err := recordTaskChanges(ctx, tx, t.ID, u.ID, before, after, labels); err != nil {
+		return err
+	}
+	for i := range beforeSubs {
+		if err := recordTaskChanges(ctx, tx, toInt64(beforeSubs[i]["id"]), u.ID, beforeSubs[i], afterSubs[i], labels); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	s.reindexTask(ctx, t.ID)
-	after, _ := s.one(ctx, `SELECT t.title, t.description, t.type, t.category, t.priority, t.due_date, t.estimate_hours AS est, t.spent_hours AS spent, t.rating, a.full_name AS assignee, t.assignee_id, t.resolution
-		FROM tasks t LEFT JOIN users a ON a.id=t.assignee_id WHERE t.id=?/*$1*/`, t.ID)
-	labels := map[string]string{"title": "عنوان", "type": "نوع", "category": "موضوع", "priority": "اولویت", "due_date": "ددلاین", "est": "تخمین", "spent": "زمان صرف‌شده", "rating": "امتیاز تسک", "assignee": "مسئول", "description": "شرح", "resolution": "راه‌حل"}
-	for k, label := range labels {
-		o, n := fmt.Sprint(before[k]), fmt.Sprint(after[k])
-		if o != n {
-			if k == "description" || k == "resolution" {
-				o, n = "", "(به‌روز شد)"
-			}
-			dbExec(ctx, s.DB, `INSERT INTO task_history(task_id, user_id, field, old_value, new_value) VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/,?/*$5*/)`, t.ID, u.ID, label, truncate(cleanNil(o), 250), truncate(cleanNil(n), 250))
-		}
+	for _, id := range reindexSubtaskIDs {
+		s.reindexTask(ctx, id)
 	}
+	s.notifyTaskEdit(r, u, before, after)
 	if na := toInt64(after["assignee_id"]); na != 0 && na != toInt64(before["assignee_id"]) {
-		s.notify(ctx, na, fmt.Sprintf("تسک %s به شما محول شد: %s", t.Key, t.Title), "/tasks/"+t.Key)
+		s.notify(ctx, na, fmt.Sprintf("تسک %s به شما محول شد: %s", t.Key, fmt.Sprint(after["title"])), "/tasks/"+t.Key)
+	}
+	for i := range beforeSubs {
+		subBefore, subAfter := beforeSubs[i], afterSubs[i]
+		subID := toInt64(subAfter["id"])
+		subKey := fmt.Sprint(subAfter["key"])
+		s.reindexTask(ctx, subID)
+		s.notifyTaskEdit(r, u, subBefore, subAfter)
+		if na := toInt64(subAfter["assignee_id"]); na != 0 && na != toInt64(subBefore["assignee_id"]) {
+			s.notify(ctx, na, fmt.Sprintf("زیرتسک %s به شما محول شد: %s", subKey, fmt.Sprint(subAfter["title"])), "/tasks/"+subKey)
+		}
 	}
 	writeJSON(w, 200, H{"ok": true})
 	return nil
+}
+
+func taskUpdateStatement(cols []string, sets *Where, taskID int64) (string, []any) {
+	idParam := sets.Next(taskID)
+	return fmt.Sprintf("UPDATE tasks SET %s, updated_at=now() WHERE id=%s", strings.Join(cols, ", "), idParam), sets.Args
+}
+
+func ensureTaskCanComplete(ctx context.Context, db sqlRunner, taskID int64) error {
+	var open int
+	if err := dbQueryRow(ctx, db, `SELECT count(*) FROM tasks WHERE parent_id=?/*$1*/ AND status NOT IN ('done','rejected')`, taskID).Scan(&open); err != nil {
+		return err
+	}
+	if open > 0 {
+		return Bad(fmt.Sprintf("این تسک %d زیرتسک باز دارد؛ ابتدا آن‌ها را ببندید.", open))
+	}
+	return nil
+}
+
+func syncTaskSubtaskProjects(ctx context.Context, tx *sql.Tx, parentID, projectID, userID int64) ([]int64, error) {
+	var project any
+	if projectID != 0 {
+		project = projectID
+	}
+	frontier := []int64{parentID}
+	seen := map[int64]struct{}{parentID: {}}
+	changed := []int64{}
+	for len(frontier) > 0 {
+		wh := &Where{}
+		wh.Add("parent_id IN (?)", frontier)
+		rows, err := dbQuery(ctx, tx, `SELECT id, project_id FROM tasks WHERE `+wh.SQL()+` FOR UPDATE`, wh.Args...)
+		if err != nil {
+			return nil, err
+		}
+		items, err := rowsToMaps(rows)
+		if err != nil {
+			return nil, err
+		}
+		next := make([]int64, 0, len(items))
+		for _, item := range items {
+			id := toInt64(item["id"])
+			if _, exists := seen[id]; exists {
+				continue
+			}
+			seen[id] = struct{}{}
+			next = append(next, id)
+			oldProjectID := toInt64(item["project_id"])
+			if oldProjectID == projectID {
+				continue
+			}
+			if _, err := dbExec(ctx, tx, `UPDATE tasks SET project_id=?/*$2*/, updated_at=now() WHERE id=?/*$1*/`, id, project); err != nil {
+				return nil, err
+			}
+			if _, err := dbExec(ctx, tx, `INSERT INTO task_history(task_id, user_id, field, old_value, new_value) VALUES (?/*$1*/,?/*$2*/,'پروژه',?/*$3*/,?/*$4*/)`,
+				id, userID, fmt.Sprint(oldProjectID), fmt.Sprint(projectID)); err != nil {
+				return nil, err
+			}
+			changed = append(changed, id)
+		}
+		frontier = next
+	}
+	return changed, nil
+}
+
+func (s *Server) updateTaskSubtask(ctx context.Context, tx *sql.Tx, parentID int64, u *User, in taskSubtaskUpdate) (map[string]any, map[string]any, error) {
+	before, err := oneWith(ctx, tx, `SELECT t.id, t.key, t.org_id, t.creator_id, t.assignee_id, t.current_holder_id, t.status,
+		t.title, COALESCE(NULLIF(t.description,''), t.sub_description) AS description, t.sub_description, t.type, t.category, t.priority, t.due_date,
+		t.estimate_hours AS est, t.spent_hours AS spent, t.rating, a.full_name AS assignee, t.resolution
+		FROM tasks t LEFT JOIN users a ON a.id=t.assignee_id
+		WHERE t.id=?/*$1*/ AND t.parent_id=?/*$2*/ FOR UPDATE`, in.ID, parentID)
+	if err != nil {
+		return nil, nil, err
+	}
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		return nil, nil, FieldErr(map[string]string{"subtask_title": "عنوان زیرتسک لازم است."})
+	}
+	if _, ok := TaskTypeLabels[in.Type]; !ok {
+		return nil, nil, FieldErr(map[string]string{"subtask_type": "نوع زیرتسک معتبر نیست."})
+	}
+	if _, ok := PriorityLabels[in.Priority]; !ok {
+		return nil, nil, FieldErr(map[string]string{"subtask_priority": "اولویت زیرتسک معتبر نیست."})
+	}
+	if in.EstimateHours != nil && *in.EstimateHours < 0 {
+		return nil, nil, FieldErr(map[string]string{"subtask_estimate_hours": "تخمین ساعت نمی‌تواند منفی باشد."})
+	}
+	if in.SpentHours != nil && *in.SpentHours < 0 {
+		return nil, nil, FieldErr(map[string]string{"subtask_spent_hours": "زمان صرف‌شده نمی‌تواند منفی باشد."})
+	}
+	if in.Rating != nil && (*in.Rating < 0 || *in.Rating > 5) {
+		return nil, nil, FieldErr(map[string]string{"subtask_rating": "امتیاز زیرتسک باید بین ۰ تا ۵ ستاره باشد."})
+	}
+	errs := map[string]string{}
+	due := optDate(in.DueDate, "subtask_due_date", errs)
+	if len(errs) > 0 {
+		return nil, nil, FieldErr(errs)
+	}
+	sets := &Where{}
+	var cols []string
+	set := func(col string, value any) { cols = append(cols, col+"="+sets.Next(value)) }
+	description := strings.TrimSpace(in.Description)
+	set("title", title)
+	set("description", description)
+	set("sub_description", description)
+	set("type", in.Type)
+	set("category", strings.TrimSpace(in.Category))
+	set("priority", in.Priority)
+	set("due_date", due)
+	set("estimate_hours", in.EstimateHours)
+	if in.SpentHours != nil {
+		set("spent_hours", *in.SpentHours)
+	}
+	if in.Resolution != nil {
+		set("resolution", *in.Resolution)
+	}
+	if in.Rating != nil {
+		set("rating", *in.Rating)
+		if *in.Rating == 0 {
+			set("rated_by", nil)
+		} else {
+			set("rated_by", u.ID)
+		}
+	}
+	currentStatus := fmt.Sprint(before["status"])
+	statusChanged := false
+	if in.Status != "" && in.Status != currentStatus {
+		if _, ok := TaskStatusLabels[in.Status]; !ok {
+			return nil, nil, FieldErr(map[string]string{"subtask_status": "وضعیت زیرتسک معتبر نیست."})
+		}
+		if in.Status == "done" {
+			if err := ensureTaskCanComplete(ctx, tx, in.ID); err != nil {
+				return nil, nil, err
+			}
+			set("status", in.Status)
+			cols = append(cols, "completed_at=CASE WHEN "+sets.Next(in.Status)+"='done' THEN COALESCE(completed_at, now()) ELSE NULL END")
+		} else {
+			set("status", in.Status)
+			cols = append(cols, "completed_at=NULL")
+		}
+		statusChanged = true
+	}
+	currentAssignee := toInt64(before["assignee_id"])
+	if in.AssigneeID != nil && *in.AssigneeID != currentAssignee {
+		if *in.AssigneeID == 0 {
+			set("assignee_id", nil)
+			set("current_holder_id", nil)
+		} else {
+			if err := s.sameOrgUser(ctx, *in.AssigneeID, toInt64(before["org_id"])); err != nil {
+				return nil, nil, err
+			}
+			set("assignee_id", *in.AssigneeID)
+			set("current_holder_id", *in.AssigneeID)
+			if currentStatus == "new" && !statusChanged {
+				set("status", "todo")
+				cols = append(cols, "completed_at=NULL")
+			}
+		}
+	}
+	query, args := taskUpdateStatement(cols, sets, in.ID)
+	if _, err := dbExec(ctx, tx, query, args...); err != nil {
+		return nil, nil, err
+	}
+	after, err := oneWith(ctx, tx, `SELECT t.id, t.key, t.org_id, t.creator_id, t.assignee_id, t.current_holder_id, t.status,
+		t.title, COALESCE(NULLIF(t.description,''), t.sub_description) AS description, t.sub_description, t.type, t.category, t.priority, t.due_date,
+		t.estimate_hours AS est, t.spent_hours AS spent, t.rating, a.full_name AS assignee, t.resolution
+		FROM tasks t LEFT JOIN users a ON a.id=t.assignee_id WHERE t.id=?/*$1*/`, in.ID)
+	return before, after, err
+}
+
+func recordTaskChanges(ctx context.Context, tx *sql.Tx, taskID, userID int64, before, after map[string]any, labels map[string]string) error {
+	for key, label := range labels {
+		oldValue, newValue := fmt.Sprint(before[key]), fmt.Sprint(after[key])
+		if oldValue == newValue {
+			continue
+		}
+		switch key {
+		case "status":
+			oldValue, newValue = TaskStatusLabels[oldValue], TaskStatusLabels[newValue]
+		case "description", "resolution":
+			oldValue, newValue = "", "(به‌روز شد)"
+		}
+		if _, err := dbExec(ctx, tx, `INSERT INTO task_history(task_id, user_id, field, old_value, new_value) VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/,?/*$5*/)`,
+			taskID, userID, label, truncate(cleanNil(oldValue), 250), truncate(cleanNil(newValue), 250)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Server) notifyTaskEdit(r *http.Request, u *User, before, after map[string]any) {
+	oldStatus, newStatus := fmt.Sprint(before["status"]), fmt.Sprint(after["status"])
+	if oldStatus == newStatus {
+		return
+	}
+	key := fmt.Sprint(after["key"])
+	message := fmt.Sprintf("وضعیت %s به «%s» تغییر کرد", key, TaskStatusLabels[newStatus])
+	seen := map[int64]struct{}{}
+	for _, participant := range []any{after["creator_id"], after["assignee_id"], after["current_holder_id"]} {
+		id := toInt64(participant)
+		if id == 0 || id == u.ID {
+			continue
+		}
+		if _, exists := seen[id]; exists {
+			continue
+		}
+		seen[id] = struct{}{}
+		s.notify(r.Context(), id, message, "/tasks/"+key)
+	}
+	s.audit(r, u, "task", "تغییر وضعیت تسک", "task", key, TaskStatusLabels[oldStatus]+" → "+TaskStatusLabels[newStatus])
+	if newStatus == "done" && oldStatus != "done" {
+		task, err := s.findTask(r.Context(), u, key)
+		if err == nil {
+			target := u.ID
+			if task.AssigneeID != nil {
+				target = *task.AssigneeID
+			} else if task.HolderID != nil {
+				target = *task.HolderID
+			}
+			if err := s.awardTaskRating(r.Context(), r, task, target); err != nil {
+				logger.Warn("task rating points", "err", err)
+			}
+			s.learnFromTask(r.Context(), task.ID)
+		}
+	}
 }
 
 func (s *Server) taskResolutionSave(w http.ResponseWriter, r *http.Request, u *User) error {

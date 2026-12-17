@@ -104,9 +104,12 @@ export class TaskList implements OnInit {
   @if (err) {<div class="col-12"><div class="alert alert-danger py-2 small mb-0">{{ err }}</div></div>}
   <div class="col-12"><label class="form-label">عنوان</label><input class="form-control" name="title" [(ngModel)]="m.title" [disabled]="key && !canEdit"><app-ferr [errors]="errors" name="title" /></div>
   @if (!parentKey && !key) {<div class="col-md-6"><label class="form-label">پروژه {{ auth.is('super_admin') ? '' : '(اختیاری)' }}</label>
-    <select class="form-select" name="project" [(ngModel)]="m.project_id"><option [ngValue]="0">بدون پروژه</option>@for (p of projects; track p.id) {<option [ngValue]="p.id">{{ p.name }}</option>}</select><app-ferr [errors]="errors" name="project_id" /></div>}
+    <select class="form-select" name="project" [(ngModel)]="m.project_id"><option [ngValue]="0">بدون پروژه</option>@for (p of activeProjects; track p.id) {<option [ngValue]="p.id">{{ p.name }}</option>}</select><app-ferr [errors]="errors" name="project_id" /></div>}
+  @if (key && !parentKey && auth.can('tasks_manage')) {<div class="col-md-6"><label class="form-label">پروژه</label>
+    <select class="form-select" name="project" [(ngModel)]="m.project_id"><option [ngValue]="0">بدون پروژه</option>@for (p of taskProjects; track p.id) {<option [ngValue]="p.id">{{ p.name }}</option>}</select><app-ferr [errors]="errors" name="project_id" /></div>}
   <div class="col-md-3 col-6"><label class="form-label">نوع</label><select class="form-select" name="type" [(ngModel)]="m.type" [disabled]="key && !canEdit">@for (s of meta.list('task_types'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
   <div class="col-md-3 col-6"><label class="form-label">اولویت</label><select class="form-select" name="priority" [(ngModel)]="m.priority" [disabled]="key && !canEdit">@for (s of meta.list('priorities'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
+  @if (key && auth.can('tasks_manage')) {<div class="col-md-3 col-6"><label class="form-label">وضعیت</label><select class="form-select" name="status" [(ngModel)]="m.status"><option value="">بدون تغییر</option>@for (s of meta.list('task_statuses'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>}
   <div class="col-md-3 col-6"><label class="form-label">امتیاز تسک (ستاره طلایی)</label>
     <app-stars [value]="m.rating || 0" [editable]="!key || canEdit" (pick)="m.rating = $event" />
     @if (m.rating) {<button type="button" class="btn btn-sm btn-link p-0 small" (click)="m.rating = 0">پاک کردن امتیاز</button>}
@@ -116,12 +119,38 @@ export class TaskList implements OnInit {
   @if (!auth.is('customer')) {
     <div class="col-md-4"><label class="form-label">ددلاین</label><app-jdate name="due" [(ngModel)]="m.due_date" [disabled]="key && !canEdit" /><app-ferr [errors]="errors" name="due_date" /></div>
     <div class="col-md-4"><label class="form-label">تخمین (ساعت)</label><input type="number" min="0" step="0.5" class="form-control" name="est" [(ngModel)]="m.estimate_hours" [disabled]="key && !canEdit"></div>
+    @if (key && auth.can('tasks_manage')) {<div class="col-md-4"><label class="form-label">زمان صرف‌شده (ساعت)</label><input type="number" min="0" step="0.5" class="form-control" name="spent" [(ngModel)]="m.spent_hours"></div>}
   }
   @if (auth.can('tasks_manage') && (people.length)) {<div class="col-md-6"><label class="form-label">مسئول انجام</label>
-    <select class="form-select" name="assignee" [(ngModel)]="m.assignee_id"><option [ngValue]="0">— بعداً ارجاع می‌شود —</option>@for (p of people; track p.id) {<option [ngValue]="p.id">{{ p.name }} · {{ p.role_label }}</option>}</select><app-ferr [errors]="errors" name="assignee_id" /></div>}
+    <select class="form-select" name="assignee" [(ngModel)]="m.assignee_id"><option [ngValue]="0">— بعداً ارجاع می‌شود —</option>@for (p of taskPeople; track p.id) {<option [ngValue]="p.id">{{ p.name }} · {{ p.role_label }}</option>}</select><app-ferr [errors]="errors" name="assignee_id" /></div>}
   @if (!key && !auth.can('tasks_manage') && !parentKey && referTargets.length) {<div class="col-md-6"><label class="form-label">ارجاع به</label>
     <select class="form-select" name="refer" [(ngModel)]="m.refer_to_id"><option [ngValue]="0">ناظر پیش‌فرض سازمان</option>@for (p of referTargets; track p.id) {<option [ngValue]="p.id">{{ p.name }} · {{ p.role_label }}</option>}</select></div>}
   <div class="col-12"><label class="form-label">شرح</label><textarea class="form-control" rows="6" name="desc" [(ngModel)]="m.description" [disabled]="key && !canEdit" placeholder="شرح کامل، مراحل بازتولید خطا، انتظار…"></textarea></div>
+    @if (key && auth.can('tasks_manage')) {<div class="col-12"><label class="form-label">راه‌حل ثبت‌شده</label><textarea class="form-control" rows="3" name="resolution" [(ngModel)]="m.resolution"></textarea></div>}
+    @if (key && canEdit && auth.can('tasks_manage')) {
+      <div class="col-12">
+        <label class="form-label">زیرتسک‌های مرتبط</label>
+        @for (s of existingSubtasks; track s.id) {
+          <details class="border rounded-3 mb-2">
+            <summary class="p-2 fw-semibold"><span class="mono">{{ s.key }}</span> · {{ s.title }}</summary>
+            <div class="row g-2 p-3">
+              <div class="col-12"><label class="form-label small">عنوان</label><input class="form-control form-control-sm" [name]="'sub-title-' + s.id" [(ngModel)]="s.title"></div>
+              <div class="col-md-4"><label class="form-label small">نوع</label><select class="form-select form-select-sm" [name]="'sub-type-' + s.id" [(ngModel)]="s.type">@for (x of meta.list('task_types'); track x.value) {<option [value]="x.value">{{ x.label }}</option>}</select></div>
+              <div class="col-md-4"><label class="form-label small">اولویت</label><select class="form-select form-select-sm" [name]="'sub-priority-' + s.id" [(ngModel)]="s.priority">@for (x of meta.list('priorities'); track x.value) {<option [value]="x.value">{{ x.label }}</option>}</select></div>
+              <div class="col-md-4"><label class="form-label small">وضعیت</label><select class="form-select form-select-sm" [name]="'sub-status-' + s.id" [(ngModel)]="s.status">@for (x of meta.list('task_statuses'); track x.value) {<option [value]="x.value">{{ x.label }}</option>}</select></div>
+              <div class="col-md-6"><label class="form-label small">موضوع</label><input class="form-control form-control-sm" [name]="'sub-category-' + s.id" [(ngModel)]="s.category" list="cats2"></div>
+              <div class="col-md-6"><label class="form-label small">مسئول انجام</label><select class="form-select form-select-sm" [name]="'sub-assignee-' + s.id" [(ngModel)]="s.assignee_id"><option [ngValue]="0">بدون مسئول</option>@for (p of taskPeople; track p.id) {<option [ngValue]="p.id">{{ p.name }} · {{ p.role_label }}</option>}</select></div>
+              <div class="col-md-4"><label class="form-label small">ددلاین</label><app-jdate [name]="'sub-due-' + s.id" [(ngModel)]="s.due_date" /></div>
+              <div class="col-md-4"><label class="form-label small">تخمین (ساعت)</label><input type="number" min="0" step="0.5" class="form-control form-control-sm" [name]="'sub-est-' + s.id" [(ngModel)]="s.estimate_hours"></div>
+              <div class="col-md-4"><label class="form-label small">زمان صرف‌شده (ساعت)</label><input type="number" min="0" step="0.5" class="form-control form-control-sm" [name]="'sub-spent-' + s.id" [(ngModel)]="s.spent_hours"></div>
+              <div class="col-12"><label class="form-label small">شرح</label><textarea class="form-control form-control-sm" rows="2" [name]="'sub-desc-' + s.id" [(ngModel)]="s.description"></textarea></div>
+              <div class="col-md-8"><label class="form-label small">راه‌حل ثبت‌شده</label><textarea class="form-control form-control-sm" rows="2" [name]="'sub-resolution-' + s.id" [(ngModel)]="s.resolution"></textarea></div>
+              <div class="col-md-4"><label class="form-label small d-block">امتیاز تسک</label><app-stars [value]="s.rating || 0" [editable]="true" (pick)="s.rating = $event" /></div>
+            </div>
+          </details>
+        } @empty {<div class="small text-muted">برای این تسک زیرتسکی ثبت نشده است.</div>}
+      </div>
+    }
   @if (!key && !parentKey) {
   <div class="col-12">
     <div class="d-flex justify-content-between align-items-center mb-2">
@@ -150,9 +179,19 @@ export class TaskForm implements OnInit {
   @Input() key = '';
   private api = inject(ApiService); private route = inject(ActivatedRoute); private router = inject(Router); private toast = inject(ToastService);
   auth = inject(AuthService); meta = inject(MetaService);
-  m: any = { title: '', type: 'task', priority: 'medium', rating: 0, category: '', project_id: 0, assignee_id: 0, refer_to_id: 0, due_date: '', estimate_hours: null, description: '', ticket_id: 0, subtasks: [''] };
+  m: any = { title: '', type: 'task', priority: 'medium', rating: 0, category: '', project_id: 0, assignee_id: 0, refer_to_id: 0, due_date: '', estimate_hours: null, spent_hours: 0, resolution: '', description: '', ticket_id: 0, subtasks: [''] };
   projects: any[] = []; people: any[] = []; cats: any[] = []; referTargets: any[] = [];
+  existingSubtasks: any[] = [];
   parentKey = ''; errors: any = null; err = ''; busy = false; canEdit = true; heading = 'تعریف تسک';
+  get taskPeople() {
+    const orgID = Number(this.m?.org_id || 0);
+    return this.people.filter(p => !orgID || Number(p.org_id) === orgID);
+  }
+  get activeProjects() { return this.projects.filter(p => p.status === 'active'); }
+  get taskProjects() {
+    const orgID = Number(this.m?.org_id || 0), selectedID = Number(this.m?.project_id || 0);
+    return this.projects.filter(p => (!orgID || Number(p.org_id) === orgID) && (p.status === 'active' || Number(p.id) === selectedID));
+  }
 
   subDescs: string[] = [];
   addSub() { if (this.m.subtasks.length < 30) { this.m.subtasks.push(''); this.subDescs.push(''); } }
@@ -167,17 +206,25 @@ export class TaskForm implements OnInit {
     if (qp.get('title')) this.m.title = qp.get('title');
     if (qp.get('category')) this.m.category = qp.get('category');
     this.heading = this.key ? 'ویرایش تسک ' + this.key : this.parentKey ? 'افزودن زیرتسک' : this.auth.is('customer') ? 'ثبت درخواست / تسک برای سازمان' : 'تعریف تسک';
-    this.api.get('projects').subscribe(p => this.projects = p.filter((x: any) => x.status === 'active'));
+    this.api.get('projects').subscribe(p => this.projects = p || []);
     this.api.get('tasks/categories').subscribe(c => this.cats = c);
     if (this.auth.can('tasks_manage')) this.api.get('people', { role: ['developer', 'support', 'supervisor', 'project_manager'] }).subscribe(p => this.people = p);
     if (this.auth.is('customer')) this.api.get('people', { role: 'supervisor' }).subscribe(p => this.referTargets = p);
     if (this.auth.is('support')) this.api.get('people', { role: ['supervisor', 'project_manager'] }).subscribe(p => this.referTargets = p);
     if (this.key) this.api.get(`tasks/${this.key}`).subscribe((d: any) => {
       const t = d.task; this.canEdit = d.actions.edit;
-      this.m = { ...this.m, title: t.title, type: t.type, priority: t.priority, rating: t.rating || 0, category: t.category, due_date: t.due_date || '', estimate_hours: t.estimate_hours,
-        description: t.description, assignee_id: t.assignee_id || 0 };
+      this.parentKey = t.parent?.key || this.parentKey;
+      this.m = { ...this.m, title: t.title, type: t.type, priority: t.priority, status: t.status, rating: t.rating || 0, category: t.category, project_id: t.project_id || 0, due_date: t.due_date || '', estimate_hours: t.estimate_hours,
+        spent_hours: t.spent_hours ?? 0, resolution: t.resolution || '', description: t.description, assignee_id: t.assignee_id || 0, org_id: t.org_id };
+      this.existingSubtasks = (d.subtasks || []).map((s: any) => ({
+        id: s.id, key: s.key, title: s.title, description: s.description || s.sub_description || '',
+        type: s.type || 'task', category: s.category || '', priority: s.priority || 'medium',
+        status: s.status || 'new', assignee_id: s.assignee_id || 0, due_date: s.due_date || '',
+        estimate_hours: s.estimate_hours ?? null, spent_hours: s.spent_hours ?? 0,
+        resolution: s.resolution || '', rating: s.rating || 0,
+      }));
     });
-    if (this.parentKey) this.api.get(`tasks/${this.parentKey}`).subscribe((d: any) => {
+    if (this.parentKey && !this.key) this.api.get(`tasks/${this.parentKey}`).subscribe((d: any) => {
       const t = d.task;
       this.m.type = t.type || 'task';
       this.m.priority = t.priority || 'medium';
@@ -192,13 +239,28 @@ export class TaskForm implements OnInit {
     body.subtask_details = (this.m.subtasks || [])
       .map((t: string, i: number) => ({ title: (t || '').trim(), description: (this.subDescs[i] || '').trim() }))
       .filter((x: any) => !!x.title);
-    if (this.key) delete body.subtasks;
+    if (this.key) {
+      delete body.subtasks;
+      delete body.subtask_details;
+      if (this.auth.can('tasks_manage')) {
+        body.subtask_updates = this.existingSubtasks.map((s: any) => ({
+          id: +s.id, title: s.title, description: s.description, type: s.type, category: s.category,
+          priority: s.priority, status: s.status, assignee_id: +s.assignee_id || 0, due_date: s.due_date || '',
+          estimate_hours: s.estimate_hours ?? null, spent_hours: s.spent_hours ?? 0,
+          resolution: s.resolution || '', rating: +s.rating || 0,
+        }));
+      } else {
+        delete body.subtask_updates;
+        delete body.status;
+      }
+    }
     const req = this.key ? this.api.patch(`tasks/${this.key}`, body) : this.api.post('tasks', body);
     req.subscribe({
       next: (r: any) => {
         this.toast.ok(this.key ? 'تغییرات ذخیره شد.' : this.parentKey ? 'زیرتسک اضافه شد.' : `تسک ${r.key} ثبت شد.`);
-        if (this.parentKey) this.router.navigate(['/tasks', this.parentKey]);
-        else this.router.navigate(['/tasks', this.key || r.key]);
+        if (this.key) this.router.navigate(['/tasks', this.key]);
+        else if (this.parentKey) this.router.navigate(['/tasks', this.parentKey]);
+        else this.router.navigate(['/tasks', r.key]);
       },
       error: e => { this.busy = false; this.errors = e.error?.errors; this.err = e.error?.detail || 'ذخیره انجام نشد.'; },
     });

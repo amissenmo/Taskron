@@ -23,3 +23,20 @@ func TestTaskActionsAllowAssigneeAndHolderToSaveResolution(t *testing.T) {
 		t.Error("unassigned developer should not be allowed to save the task resolution")
 	}
 }
+
+func TestTaskUpdateStatementBindsTaskID(t *testing.T) {
+	sets := &Where{}
+	cols := []string{"title=" + sets.Next("updated")}
+	query, args := taskUpdateStatement(cols, sets, 19)
+
+	boundQuery, boundArgs, err := mysqlBindings(query, args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if boundQuery != "UPDATE tasks SET title=?, updated_at=now() WHERE id=?" {
+		t.Fatalf("query=%q", boundQuery)
+	}
+	if len(boundArgs) != 2 || boundArgs[0] != "updated" || boundArgs[1] != int64(19) {
+		t.Fatalf("args=%v", boundArgs)
+	}
+}

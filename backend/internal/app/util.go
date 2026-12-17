@@ -499,6 +499,21 @@ func (s *Server) one(ctx context.Context, sql string, args ...any) (map[string]a
 	return l[0], nil
 }
 
+func oneWith(ctx context.Context, db sqlRunner, query string, args ...any) (map[string]any, error) {
+	rows, err := dbQuery(ctx, db, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	items, err := rowsToMaps(rows)
+	if err != nil {
+		return nil, err
+	}
+	if len(items) == 0 {
+		return nil, ErrNotFound
+	}
+	return items[0], nil
+}
+
 // page runs a paginated query. base must be "FROM ... WHERE ..." and sel the column list.
 func (s *Server) page(r *http.Request, sel, base, order string, args []any, defSize int) (H, error) {
 	size := qInt(r, "page_size", defSize)

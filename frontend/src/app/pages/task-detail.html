@@ -19,7 +19,7 @@
   </div>
   <div class="d-flex gap-2 flex-wrap">
     @if (a.refer) {<button class="btn btn-sm btn-primary" (click)="openRefer()"><i class="bi bi-signpost-split ms-1"></i>ارجاع</button>}
-    @if (a.edit) {<a class="btn btn-sm btn-light" [routerLink]="['/tasks', t.key, 'edit']"><i class="bi bi-pencil"></i> ویرایش</a>}
+    @if (a.edit) {<a class="btn btn-sm btn-light" [routerLink]="['/tasks', t.key, 'edit']" title="ویرایش تسک" aria-label="ویرایش تسک"><i class="bi bi-pencil"></i> ویرایش تسک</a>}
     @if (auth.can('code_reviews') && t.assignee_id === auth.user()?.id) {<a class="btn btn-sm btn-light" routerLink="/reviews" [queryParams]="{task: t.key}"><i class="bi bi-code-square"></i> ارسال سورس</a>}
     @if (auth.can('followups')) {<a class="btn btn-sm btn-light" routerLink="/followups" [queryParams]="{task: t.key, title: t.title}"><i class="bi bi-flag"></i> اطلاع به مدیریت</a>}
     @if (a.delete) {
