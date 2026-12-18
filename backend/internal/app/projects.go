@@ -16,16 +16,20 @@ func projectScope(wh *Where, u *User) {
 	case CUS:
 		wh.Add("p.customer_id=?", u.ID)
 	default:
-		wh.Add("p.org_id=? AND (p.manager_id=? OR p.customer_id=? OR p.id IN (SELECT DISTINCT project_id FROM tasks WHERE project_id IS NOT NULL AND (assignee_id=? OR creator_id=? OR current_holder_id=?)))",
-			u.OrgID, u.ID, u.ID, u.ID, u.ID, u.ID)
+		// A project belongs to every colleague who actually has work in it.
+		// Do not require p.org_id here: older data can have a project and its
+		// tasks pointing at different organizations, while the task relation
+		// is the real proof that this person is assigned to the project.
+		wh.Add("(p.manager_id=? OR p.customer_id=? OR p.id IN (SELECT DISTINCT project_id FROM tasks WHERE project_id IS NOT NULL AND (assignee_id=? OR creator_id=? OR current_holder_id=?)))",
+			u.ID, u.ID, u.ID, u.ID, u.ID)
 	}
 }
 
 const projectCols = `p.id, p.key, p.name, p.description, p.methodology, p.status, p.org_id, o.name AS org, p.unit_id, un.name AS unit,
 	p.manager_id, m.full_name AS manager, p.customer_id, c.full_name AS customer, p.repo_url, p.budget, p.start_date, p.end_date, p.created_at,
-	(SELECT count(*) FROM tasks t WHERE t.project_id=p.id) AS total,
-	(SELECT count(*) FROM tasks t WHERE t.project_id=p.id AND t.status='done') AS done,
-	(SELECT count(*) FROM tasks t WHERE t.project_id=p.id AND t.status NOT IN ('done','rejected') AND t.due_date < CURRENT_DATE) AS overdue,
+	(SELECT count(*) FROM tasks t WHERE t.project_id=p.id AND t.parent_id IS NULL) AS total,
+	(SELECT count(*) FROM tasks t WHERE t.project_id=p.id AND t.parent_id IS NULL AND t.status='done') AS done,
+	(SELECT count(*) FROM tasks t WHERE t.project_id=p.id AND t.parent_id IS NULL AND t.status NOT IN ('done','rejected') AND t.due_date < CURRENT_DATE) AS overdue,
 	(SELECT COALESCE(sum(amount),0) FROM payments x WHERE x.project_id=p.id AND x.status='confirmed') AS paid`
 
 const projectJoins = ` FROM projects p JOIN organizations o ON o.id=p.org_id LEFT JOIN units un ON un.id=p.unit_id

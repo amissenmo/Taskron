@@ -1378,8 +1378,10 @@ func (s *Server) projectBoard(w http.ResponseWriter, r *http.Request, u *User) e
 	if err != nil {
 		return err
 	}
+	// Once a colleague can see a project, the board is the shared picture of
+	// that project: show every top-level task, not only the cards owned by the
+	// viewer. Write/open access is still guarded separately below.
 	wh := &Where{}
-	taskScope(wh, u, "t")
 	wh.Add("t.project_id=?", pid)
 	wh.Add("t.parent_id IS NULL")
 	if v := q(r, "assignee"); v != "" {
@@ -1395,10 +1397,35 @@ func (s *Server) projectBoard(w http.ResponseWriter, r *http.Request, u *User) e
 	if err != nil {
 		return err
 	}
+	// Cards outside the viewer's own task scope stay visible but must not turn
+	// into links that end in a 404 on the task page.
+	openable := map[int64]bool{}
+	vwh := &Where{}
+	taskScope(vwh, u, "t")
+	vwh.Add("t.project_id=?", pid)
+	vwh.Add("t.parent_id IS NULL")
+	vrows, err := dbQuery(r.Context(), s.DB, "SELECT t.id FROM tasks t WHERE "+vwh.SQL(), vwh.Args...)
+	if err != nil {
+		return err
+	}
+	for vrows.Next() {
+		var id int64
+		if err := vrows.Scan(&id); err != nil {
+			vrows.Close()
+			return err
+		}
+		openable[id] = true
+	}
+	if err := vrows.Err(); err != nil {
+		vrows.Close()
+		return err
+	}
+	vrows.Close()
 	cols := []H{}
 	by := map[string][]map[string]any{}
 	for _, m := range items {
 		labelTask(m)
+		m["can_open"] = openable[toInt64(m["id"])]
 		st := fmt.Sprint(m["status"])
 		by[st] = append(by[st], m)
 	}
@@ -1412,7 +1439,10 @@ func (s *Server) projectBoard(w http.ResponseWriter, r *http.Request, u *User) e
 		}
 		cols = append(cols, H{"value": st, "label": TaskStatusLabels[st], "tasks": list})
 	}
-	members, _ := s.list(r.Context(), `SELECT id, full_name AS name, role FROM users WHERE org_id=?/*$1*/ AND active AND role IN ('developer','support','supervisor','project_manager') ORDER BY full_name`, proj["org_id"])
+	members, _ := s.list(r.Context(), `SELECT u.id, u.full_name AS name, u.role FROM users u
+		WHERE u.active AND (u.id=?/*$1*/ OR EXISTS (
+			SELECT 1 FROM tasks t WHERE t.project_id=?/*$2*/ AND (t.assignee_id=u.id OR t.creator_id=u.id OR t.current_holder_id=u.id)
+		)) ORDER BY u.full_name`, nzID(toInt64(proj["manager_id"])), pid)
 	writeJSON(w, 200, H{"project": proj, "columns": cols, "members": members, "can_manage": u.IsManager(), "me": u.ID})
 	return nil
 }

@@ -113,9 +113,9 @@ export class Projects implements OnInit {
     <div class="col-h"><span>{{ c.label }}</span><span class="cnt">{{ c.tasks.length | fa }}</span></div>
     <div class="col-b" cdkDropList [id]="c.value" [cdkDropListData]="c" (cdkDropListDropped)="drop($event)" [cdkDropListEnterPredicate]="canEnter">
       @for (t of c.tasks; track t.id) {
-      <div class="kcard clickable-block" cdkDrag [cdkDragData]="t" [cdkDragDisabled]="!canDrag(t)" [class.locked]="!canDrag(t)"
+      <div class="kcard" [class.clickable-block]="t.can_open" cdkDrag [cdkDragData]="t" [cdkDragDisabled]="!canDrag(t)" [class.locked]="!canDrag(t)"
            (cdkDragStarted)="dragging = true" (cdkDragEnded)="dragEnded()"
-           [routerLink]="['/tasks', t.key]" [attr.title]="'باز کردن ' + t.key">
+           [routerLink]="t.can_open ? ['/tasks', t.key] : null" [attr.title]="t.can_open ? 'باز کردن ' + t.key : t.key + ' (فقط مشاهده در برد)'">
         <div class="d-flex justify-content-between"><span class="mono small">{{ t.key }}</span><span class="small pr-{{ t.priority }}">{{ t.priority_label }}</span></div>
         <div class="t text-dark">{{ t.title }}</div>
         @if (t.subtask_count) {<div class="small text-muted mb-1"><i class="bi bi-diagram-2"></i> {{ t.subtask_done | fa }}/{{ t.subtask_count | fa }}</div>}
