@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -327,7 +328,18 @@ func (s *Server) auditReq(r *http.Request, u *User, group, title string, status 
 	if cat == "" {
 		cat = "system"
 	}
-	s.audit(r, u, cat, title, group, "", "")
+	detail := ""
+	if u != nil && u.Is(SA) {
+		if raw := strings.TrimSpace(r.Header.Get("X-Inbox-For")); raw != "" {
+			if id, err := strconv.ParseInt(raw, 10, 64); err == nil && id > 0 && id != u.ID {
+				var name, username string
+				if dbQueryRow(r.Context(), s.DB, `SELECT full_name, username FROM users WHERE id=?/*$1*/`, id).Scan(&name, &username) == nil {
+					detail = fmt.Sprintf("از کارتابل %s (%s)", name, username)
+				}
+			}
+		}
+	}
+	s.audit(r, u, cat, title, group, "", detail)
 }
 
 func (s *Server) notify(ctx context.Context, userID int64, text, link string) {

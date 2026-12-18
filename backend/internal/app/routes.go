@@ -44,6 +44,7 @@ func (s *Server) registerRoutes() {
 	s.route(GET, "/users", "users", "فهرست کاربران", TopMgmt, s.userList, exports)
 	s.route(POST, "/users", "users", "ایجاد کاربر", TopMgmt, s.userSave, sample(`{"username": "new.user", "password": "Strong123", "name": "نام کاربر", "role": "developer", "org_id": 1, "unit_id": 1}`))
 	s.route(GET, "/users/{id}", "users", "جزئیات کاربر", TopMgmt, s.userGet)
+	s.route(POST, "/users/{id}/inbox-access", "users", "ورود به کارتابل کارمند", TopMgmt, s.inboxAccess, sample(`{}`))
 	s.route(PATCH, "/users/{id}", "users", "ویرایش کاربر", TopMgmt, s.userSave)
 	s.route(DELETE, "/users/{id}", "users", "حذف کاربر", TopMgmt, s.userDelete)
 	s.route(GET, "/job-titles", "users", "فهرست سمت‌های قابل انتخاب", TopMgmt, s.jobTitleList)

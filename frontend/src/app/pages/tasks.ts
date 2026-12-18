@@ -19,7 +19,14 @@ import { Badge, Due, ExcelButton, FieldError, Loading, Modal, Pager, Stars, Task
   template: `
 <div class="page-head"><div><h1>{{ title() }}</h1><div class="sub">{{ (data()?.count ?? 0) | fa }} تسک مطابق فیلترها</div></div>
   <div class="d-flex gap-2"><app-excel path="tasks" [params]="params()" />
-  @if (auth.can('tasks_create')) {<a class="btn btn-primary btn-sm" routerLink="/tasks/new"><i class="bi bi-plus-lg ms-1"></i>تعریف تسک</a>}</div></div>
+  @if (auth.can('tasks_create')) {<a class="btn btn-primary btn-sm" [routerLink]="['/tasks/new']" [queryParams]="f.inbox_for ? { assignee: f.inbox_for } : {}"><i class="bi bi-plus-lg ms-1"></i>تعریف تسک</a>}</div></div>
+@if (f.inbox_for && auth.is('super_admin')) {<div class="alert alert-warning d-flex align-items-center justify-content-between gap-3 flex-wrap">
+  <div><i class="bi bi-inbox ms-1"></i><b>کارتابل {{ inboxUser()?.name || ('کاربر #' + f.inbox_for) }}</b> · شما به‌عنوان مدیر ارشد وارد کارتابل این کارمند شده‌اید. هر تغییری که ثبت کنید در لاگ با نام شما ثبت می‌شود.</div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-sm btn-light" routerLink="/admin/users"><i class="bi bi-people ms-1"></i>بازگشت به کاربران</a>
+    <a class="btn btn-sm btn-outline-secondary" routerLink="/tasks" [queryParams]="{ mine: 'inbox' }"><i class="bi bi-box-arrow-right ms-1"></i>کارتابل خودم</a>
+  </div>
+</div>}
 <div class="filter-box">
   <div class="row g-2 align-items-end">
     <div class="col-lg-4"><label>جستجو (کلید، عنوان، موضوع، شرح)</label><input class="form-control form-control-sm" [(ngModel)]="f.q" (keyup.enter)="apply()" placeholder="مثلاً: پرداخت درگاه"></div>
@@ -44,8 +51,8 @@ import { Badge, Due, ExcelButton, FieldError, Loading, Modal, Pager, Stars, Task
     <button class="btn btn-sm btn-light" (click)="reset()">پاک کردن</button>
     <button class="btn btn-sm btn-link" (click)="more = !more">{{ more ? 'فیلترهای کمتر' : 'فیلترهای بیشتر' }}</button>
     <div class="btn-group btn-group-sm me-auto">
-      <button class="btn" [class.btn-secondary]="f.mine === 'inbox'" [class.btn-outline-secondary]="f.mine !== 'inbox'" (click)="f.mine = f.mine === 'inbox' ? '' : 'inbox'; apply()">کارتابل من</button>
-      <button class="btn" [class.btn-secondary]="f.mine === 'created'" [class.btn-outline-secondary]="f.mine !== 'created'" (click)="f.mine = f.mine === 'created' ? '' : 'created'; apply()">ثبت‌شده توسط من</button>
+      <button class="btn" [class.btn-secondary]="f.mine === 'inbox' && !f.inbox_for" [class.btn-outline-secondary]="f.mine !== 'inbox' || !!f.inbox_for" (click)="f.mine = f.mine === 'inbox' ? '' : 'inbox'; f.inbox_for = ''; apply()">کارتابل من</button>
+      <button class="btn" [class.btn-secondary]="f.mine === 'created'" [class.btn-outline-secondary]="f.mine !== 'created'" (click)="f.mine = f.mine === 'created' ? '' : 'created'; f.inbox_for = ''; apply()">ثبت‌شده توسط من</button>
     </div>
   </div>
 </div>
@@ -59,10 +66,11 @@ export class TaskList implements OnInit {
   private api = inject(ApiService); private route = inject(ActivatedRoute); private router = inject(Router); private toast = inject(ToastService);
   auth = inject(AuthService); meta = inject(MetaService);
   data = signal<any>(null); projects = signal<any[]>([]); people = signal<any[]>([]); cats = signal<any[]>([]);
-  keys = ['q', 'status', 'priority', 'type', 'state', 'project', 'assignee', 'category', 'level', 'sort', 'from', 'to', 'due_from', 'due_to', 'mine', 'holder', 'unit'];
+  inboxUser = signal<any>(null);
+  keys = ['q', 'status', 'priority', 'type', 'state', 'project', 'assignee', 'category', 'level', 'sort', 'from', 'to', 'due_from', 'due_to', 'mine', 'holder', 'unit', 'inbox_for'];
   f: any = {}; page = 1; more = false;
   params = signal<any>({});
-  title = () => this.f.mine === 'inbox' ? 'کارتابل تسک‌های من' : 'جستجوی پیشرفته تسک‌ها';
+  title = () => this.f.inbox_for && this.auth.is('super_admin') ? `کارتابل ${this.inboxUser()?.name || 'کارمند'}` : this.f.mine === 'inbox' ? 'کارتابل تسک‌های من' : 'جستجوی پیشرفته تسک‌ها';
   private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => this.load());
 
   ngOnInit() {
@@ -73,7 +81,16 @@ export class TaskList implements OnInit {
     this.route.queryParamMap.subscribe(qp => {
       this.f = {}; this.keys.forEach(k => (this.f[k] = qp.get(k) || ''));
       this.page = +(qp.get('page') || 1);
-      this.more = ['project', 'assignee', 'category', 'level', 'from', 'to', 'due_from', 'due_to'].some(k => this.f[k]);
+      this.more = ['project', 'assignee', 'category', 'level', 'from', 'to', 'due_from', 'due_to', 'inbox_for'].some(k => this.f[k]);
+      this.inboxUser.set(null);
+      if (this.f.inbox_for && this.auth.is('super_admin')) {
+        const id = this.f.inbox_for;
+        const cur = this.auth.activeInbox();
+        if (!cur || String(cur.id) !== String(id)) this.auth.setInbox(+id, '');
+        this.api.get(`users/${id}`).subscribe({ next: u => { if (this.f.inbox_for === id) { this.inboxUser.set(u); this.auth.setInbox(u.id, u.name); } }, error: () => {} });
+      } else if (!this.f.inbox_for) {
+        this.auth.clearInbox();
+      }
       this.load();
     });
   }
@@ -195,6 +212,7 @@ export class TaskForm implements OnInit {
     this.parentKey = qp.get('parent') || '';
     this.m.project_id = +(qp.get('project') || 0);
     this.m.ticket_id = +(qp.get('ticket') || 0);
+    if (!this.key) this.m.assignee_id = +(qp.get('assignee') || 0);
     if (qp.get('title')) this.m.title = qp.get('title');
     if (qp.get('category')) this.m.category = qp.get('category');
     this.heading = this.key ? 'ویرایش تسک ' + this.key : this.parentKey ? 'افزودن زیرتسک' : this.auth.is('customer') ? 'ثبت درخواست / تسک برای سازمان' : 'تعریف تسک';

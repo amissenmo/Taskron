@@ -148,7 +148,9 @@ export class Units implements OnInit {
   @for (u of data()?.results; track u.id) {<tr [class.text-muted]="!u.active"><td>{{ u.name }}</td><td class="mono small">{{ u.username }}</td><td class="small">{{ u.role_label }}</td>@if (auth.is('super_admin')) {<td class="small">{{ u.org || '—' }}</td>}
     <td class="small">{{ u.unit || '—' }}</td><td class="small">{{ u.job_title }}@if (u.company) {<br>{{ u.company }}}</td><td>{{ u.open_tasks | fa }}</td>@if (auth.can('points_report')) {<td><span class="badge bg-primary-subtle text-primary"><i class="bi bi-star ms-1"></i>{{ u.points | fa }}</span></td>}<td class="small">{{ (u.last_login || '—') | fa }}</td>
     <td>@if (u.active) {<span class="badge bg-success-subtle text-success">فعال</span>} @else {<span class="badge bg-secondary-subtle text-secondary">غیرفعال</span>}</td>
-    <td class="text-nowrap"><button class="btn btn-sm btn-light" (click)="open(u)" title="ویرایش"><i class="bi bi-pencil"></i></button>
+    <td class="text-nowrap">
+      @if (auth.is('super_admin') && u.id !== auth.user()?.id) {<button class="btn btn-sm btn-outline-primary ms-1" (click)="openInbox(u)" title="کارتابل: ورود به کارتابل این کارمند"><i class="bi bi-inbox"></i><span class="d-none d-xl-inline ms-1">کارتابل</span></button>}
+      <button class="btn btn-sm btn-light ms-1" (click)="open(u)" title="ویرایش"><i class="bi bi-pencil"></i></button>
       @if (auth.can('users')) {<button class="btn btn-sm btn-outline-danger ms-1" (click)="removeUser(u)" title="حذف کاربر"><i class="bi bi-trash"></i></button>}</td></tr>}
 </tbody></table></div><app-pager [page]="data()?.page" [pages]="data()?.pages" [count]="data()?.count" (go)="load($event)" /></div>
 @if (form) {<app-modal [title]="form.id ? 'ویرایش کاربر' : 'کاربر جدید'" (close)="form = null">
@@ -183,14 +185,20 @@ export class Units implements OnInit {
   <button class="btn btn-primary mt-3" (click)="save()">ذخیره</button></app-modal>}`,
 })
 export class Users implements OnInit {
-  private api = inject(ApiService); private toast = inject(ToastService);
+  private api = inject(ApiService); private toast = inject(ToastService); private router = inject(Router);
   auth = inject(AuthService); meta = inject(MetaService);
   data = signal<any>(null); f: any = { q: '', role: '', active: '' }; form: any = null; errors: any = null; err = ''; orgs: any[] = []; units: any[] = [];
   jobTitles = signal<any[]>([]); titleMode = ''; editingTitle: any = null; newTitle = ''; titleBusy = false;
   roles = computed(() => this.meta.list('roles').filter(r => this.auth.is('super_admin') || !['super_admin', 'org_manager'].includes(r.value)));
   private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => this.load(this.data()?.page || 1));
-  ngOnInit() { this.meta.load(); this.load(1); this.loadTitles(); if (this.auth.is('super_admin')) this.api.get('orgs').subscribe(o => this.orgs = o); }
+  ngOnInit() { this.auth.clearInbox(); this.meta.load(); this.load(1); this.loadTitles(); if (this.auth.is('super_admin')) this.api.get('orgs').subscribe(o => this.orgs = o); }
   load(p: number) { this.api.get('users', { ...this.f, page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
+  openInbox(u: any) {
+    this.api.post(`users/${u.id}/inbox-access`, {}).subscribe({
+      next: () => { this.auth.setInbox(u.id, u.name); this.router.navigate(['/tasks'], { queryParams: { mine: 'inbox', inbox_for: u.id } }); },
+      error: e => this.toast.error(e, 'ثبت ورود به کارتابل انجام نشد.'),
+    });
+  }
   loadTitles() { this.api.get('job-titles').subscribe({ next: r => this.jobTitles.set(r || []), error: () => {} }); }
   selectedTitle() { return this.jobTitles().find(j => j.name === this.form?.job_title) || null; }
   startTitleAdd() { this.titleMode = 'new'; this.editingTitle = null; this.newTitle = ''; }

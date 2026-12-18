@@ -100,14 +100,21 @@ func (s *Server) taskFilters(r *http.Request, u *User) (*Where, H) {
 		wh.Add("t.assignee_id IS NULL AND t.status NOT IN ('done','rejected')")
 		applied["وضعیت زمانی"] = "بدون مسئول"
 	}
-	switch q(r, "mine") {
-	case "1", "assigned":
-		wh.Add("t.assignee_id=?", u.ID)
-		applied["فقط من"] = "مسئول"
-	case "created":
-		wh.Add("t.creator_id=?", u.ID)
-	case "inbox":
-		wh.Add("(t.current_holder_id=? OR t.assignee_id=?) AND t.status NOT IN ('done','rejected')", u.ID, u.ID)
+	// A super admin may open any employee's inbox from Users & Roles. It
+	// replaces the "mine" filter so the admin's own inbox is not intersected.
+	if v := qInt(r, "inbox_for", 0); v > 0 && u.Is(SA) {
+		wh.Add("(t.current_holder_id=? OR t.assignee_id=?) AND t.status NOT IN ('done','rejected')", int64(v), int64(v))
+		applied["کارتابل"] = v
+	} else {
+		switch q(r, "mine") {
+		case "1", "assigned":
+			wh.Add("t.assignee_id=?", u.ID)
+			applied["فقط من"] = "مسئول"
+		case "created":
+			wh.Add("t.creator_id=?", u.ID)
+		case "inbox":
+			wh.Add("(t.current_holder_id=? OR t.assignee_id=?) AND t.status NOT IN ('done','rejected')", u.ID, u.ID)
+		}
 	}
 	for _, d := range []struct{ key, cond, label string }{{"due_from", "t.due_date >= ?", "ددلاین از"}, {"due_to", "t.due_date <= ?", "ددلاین تا"},
 		{"from", "t.created_at >= ?", "ایجاد از"}, {"to", "t.created_at < ? + INTERVAL 1 DAY", "ایجاد تا"}} {
@@ -332,6 +339,26 @@ func (s *Server) nextTaskKey(ctx context.Context, tx *sql.Tx, projectID *int64, 
 	return fmt.Sprintf("%s-%d", key, n), err
 }
 
+// subtaskKey builds a child identifier from its parent: RAG-21 -> RAG-21-1.
+func subtaskKey(parentKey string, n int) string {
+	return fmt.Sprintf("%s-%d", parentKey, n)
+}
+
+// nextSubtaskKey numbers children under one parent without touching the
+// project's top-level counter. The parent row lock serializes concurrent adds.
+func (s *Server) nextSubtaskKey(ctx context.Context, tx *sql.Tx, parentID int64, parentKey string) (string, error) {
+	var locked int64
+	if err := dbQueryRow(ctx, tx, `SELECT id FROM tasks WHERE id=?/*$1*/ FOR UPDATE`, parentID).Scan(&locked); err != nil {
+		return "", err
+	}
+	var max int
+	if err := dbQueryRow(ctx, tx, `SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(`+"`key`"+`, '-', -1) AS UNSIGNED)), 0)
+		FROM tasks WHERE parent_id=?/*$1*/ AND `+"`key`"+` LIKE ?/*$2*/`, parentID, parentKey+"-%").Scan(&max); err != nil {
+		return "", err
+	}
+	return subtaskKey(parentKey, max+1), nil
+}
+
 func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, u *User) error {
 	var in taskIn
 	if err := decode(r, &in); err != nil {
@@ -450,7 +477,12 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, u *User) err
 		return err
 	}
 	defer tx.Rollback()
-	key, err := s.nextTaskKey(ctx, tx, projectID, 0)
+	var key string
+	if parent != nil {
+		key, err = s.nextSubtaskKey(ctx, tx, parent.ID, parent.Key)
+	} else {
+		key, err = s.nextTaskKey(ctx, tx, projectID, 0)
+	}
 	if err != nil {
 		return err
 	}
@@ -466,7 +498,7 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, u *User) err
 	if err != nil {
 		return err
 	}
-	if projectID == nil {
+	if projectID == nil && parent == nil {
 		key = fmt.Sprintf("TSK-%d", id)
 		if _, err := dbExec(ctx, tx, `UPDATE tasks SET key=?/*$2*/, search_text=?/*$3*/ WHERE id=?/*$1*/`, id, key, NormalizeFA(key+" "+in.Title+" "+in.Category+" "+in.Description)); err != nil {
 			return err
@@ -501,7 +533,7 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, u *User) err
 		if st == "" || createdSubs >= 30 {
 			continue
 		}
-		ckey, err := s.nextTaskKey(ctx, tx, projectID, 0)
+		ckey, err := s.nextSubtaskKey(ctx, tx, id, key)
 		if err != nil {
 			return err
 		}
@@ -520,12 +552,6 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, u *User) err
 		cid, err := sres.LastInsertId()
 		if err != nil {
 			return err
-		}
-		if projectID == nil {
-			ckey = fmt.Sprintf("TSK-%d", cid)
-			if _, err := dbExec(ctx, tx, `UPDATE tasks SET key=?/*$2*/, search_text=?/*$3*/ WHERE id=?/*$1*/`, cid, ckey, NormalizeFA(ckey+" "+st+" "+sdesc+" "+in.Category)); err != nil {
-				return err
-			}
 		}
 		dbExec(ctx, tx, `INSERT INTO task_history(task_id, user_id, field, new_value) VALUES (?/*$1*/,?/*$2*/,'ایجاد زیرتسک',?/*$3*/)`, cid, u.ID, truncate(st, 250))
 		createdSubs++

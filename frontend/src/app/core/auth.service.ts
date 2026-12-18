@@ -4,7 +4,8 @@ import { Router } from '@angular/router';
 import { Observable, catchError, firstValueFrom, map, of, shareReplay, tap } from 'rxjs';
 import { Me } from './models';
 
-const ACCESS = 'crm.access', REFRESH = 'crm.refresh';
+const ACCESS = 'crm.access', REFRESH = 'crm.refresh', INBOX = 'crm.inbox';
+export interface InboxContext { id: number; name: string; }
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -12,7 +13,23 @@ export class AuthService {
   private router = inject(Router);
   readonly user = signal<Me | null>(null);
   readonly perms = computed(() => this.user()?.perms || {});
+  readonly activeInbox = signal<InboxContext | null>(this.readInbox());
   private refreshing$: Observable<string | null> | null = null;
+
+  private readInbox(): InboxContext | null {
+    try {
+      const raw = sessionStorage.getItem(INBOX);
+      const v = raw ? JSON.parse(raw) : null;
+      return v && v.id ? v : null;
+    } catch { return null; }
+  }
+  setInbox(id: number, name: string) {
+    const cur = this.activeInbox();
+    const next = { id: Number(id), name: name || (cur?.id === Number(id) ? cur.name : '') };
+    this.activeInbox.set(next);
+    sessionStorage.setItem(INBOX, JSON.stringify(next));
+  }
+  clearInbox() { this.activeInbox.set(null); sessionStorage.removeItem(INBOX); }
 
   get access(): string | null { return localStorage.getItem(ACCESS) || sessionStorage.getItem(ACCESS); }
   get refresh(): string | null { return localStorage.getItem(REFRESH) || sessionStorage.getItem(REFRESH); }
@@ -52,5 +69,5 @@ export class AuthService {
     if (callServer && this.access) this.http.post('/api/auth/logout', {}).subscribe({ error: () => {} });
     this.clear(); this.user.set(null); this.router.navigate(['/login']);
   }
-  clear() { [localStorage, sessionStorage].forEach(s => { s.removeItem(ACCESS); s.removeItem(REFRESH); }); }
+  clear() { [localStorage, sessionStorage].forEach(s => { s.removeItem(ACCESS); s.removeItem(REFRESH); }); this.clearInbox(); }
 }

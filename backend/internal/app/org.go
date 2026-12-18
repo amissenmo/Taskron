@@ -543,6 +543,28 @@ func (s *Server) userGet(w http.ResponseWriter, r *http.Request, u *User) error 
 	return nil
 }
 
+// inboxAccess records that the super admin opened an employee's inbox. Every
+// later change is written to audit_logs and task_history under the admin's name.
+func (s *Server) inboxAccess(w http.ResponseWriter, r *http.Request, u *User) error {
+	if !u.Is(SA) {
+		return ErrForbidden
+	}
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	var name, username string
+	if err := dbQueryRow(r.Context(), s.DB, `SELECT full_name, username FROM users WHERE id=?/*$1*/`, id).Scan(&name, &username); err != nil {
+		return ErrNotFound
+	}
+	if id == u.ID {
+		return Bad("این کارتابل متعلق به خود شماست.")
+	}
+	s.audit(r, u, "user", "ورود به کارتابل کارمند", "user", username, name)
+	writeJSON(w, 200, H{"ok": true, "name": name})
+	return nil
+}
+
 // job titles are just a reusable picker for the "سمت" field; they do not change roles or permissions.
 func (s *Server) jobTitleList(w http.ResponseWriter, r *http.Request, u *User) error {
 	var items []map[string]any

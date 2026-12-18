@@ -157,11 +157,11 @@ func Seed(ctx context.Context, s *Server) error {
 	// subtasks
 	sub := func(parentIdx int, title string, assignee int64, status string) {
 		var pid, project int64
-		dbQueryRow(ctx, s.DB, `SELECT id, project_id FROM tasks WHERE key=?/*$1*/`, keys[parentIdx]).Scan(&pid, &project)
-		taskKey, err := nextTaskKey(project)
-		if err != nil {
-			panic(err)
-		}
+		var pkey string
+		dbQueryRow(ctx, s.DB, `SELECT id, project_id, `+"`key`"+` FROM tasks WHERE `+"`key`"+`=?/*$1*/`, keys[parentIdx]).Scan(&pid, &project, &pkey)
+		var existing int
+		dbQueryRow(ctx, s.DB, `SELECT count(*) FROM tasks WHERE parent_id=?/*$1*/`, pid).Scan(&existing)
+		taskKey := subtaskKey(pkey, existing+1)
 		tid := id(`INSERT INTO tasks(org_id, project_id, parent_id, key, title, type, status, priority, creator_id, assignee_id, current_holder_id, search_text)
 			VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/,?/*$5*/,'task',?/*$6*/,'medium',?/*$7*/,?/*$7*/,?/*$7*/,'')`, org, project, pid, taskKey, title, status, assignee)
 		s.reindexTask(ctx, tid)

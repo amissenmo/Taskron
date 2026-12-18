@@ -1,6 +1,11 @@
 package app
 
-import "testing"
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
 
 func TestTaskActionsAllowAssigneeAndHolderToSaveResolution(t *testing.T) {
 	assigneeID := int64(10)
@@ -57,5 +62,50 @@ func TestTaskUpdateStatementBindsTaskID(t *testing.T) {
 	}
 	if len(boundArgs) != 2 || boundArgs[0] != "updated" || boundArgs[1] != int64(19) {
 		t.Fatalf("args=%v", boundArgs)
+	}
+}
+
+func TestSubtaskKeyUsesParentAndPosition(t *testing.T) {
+	if got := subtaskKey("RAG-21", 1); got != "RAG-21-1" {
+		t.Fatalf("got %q", got)
+	}
+	if got := subtaskKey("RAG-21", 12); got != "RAG-21-12" {
+		t.Fatalf("got %q", got)
+	}
+	if got := subtaskKey("RAG-21-1", 2); got != "RAG-21-1-2" {
+		t.Fatalf("nested got %q", got)
+	}
+}
+
+func TestInboxForFilterOnlyForSuperAdmin(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "/api/tasks?mine=inbox&inbox_for=42", nil)
+	wh, _ := (&Server{}).taskFilters(r, &User{ID: 7, Role: SA})
+	if !strings.Contains(wh.SQL(), "current_holder_id=?") {
+		t.Fatalf("super admin inbox_for filter missing: %s", wh.SQL())
+	}
+	found := false
+	for _, a := range wh.Args {
+		if a == int64(7) {
+			t.Fatalf("super admin inbox_for must replace mine=inbox, got own id in %v", wh.Args)
+		}
+		if a == int64(42) {
+			found = true
+		}
+	}
+	if !found || len(wh.Args) < 2 {
+		t.Fatalf("inbox_for args missing: %v", wh.Args)
+	}
+	wh2, _ := (&Server{}).taskFilters(r, &User{ID: 8, Role: OM, OrgID: 1})
+	ownInbox := false
+	for _, a := range wh2.Args {
+		if a == int64(42) {
+			t.Fatalf("non super admin must not use inbox_for: %s args=%v", wh2.SQL(), wh2.Args)
+		}
+		if a == int64(8) {
+			ownInbox = true
+		}
+	}
+	if !ownInbox {
+		t.Fatalf("non super admin must still see own inbox: %s args=%v", wh2.SQL(), wh2.Args)
 	}
 }
