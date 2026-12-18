@@ -37,6 +37,9 @@ func main() {
 	if err := app.Migrate(ctx, db, migrations.FS); err != nil {
 		app.Fatal("migration failed", err)
 	}
+	if err := app.RenumberSubtasks(ctx, db); err != nil {
+		app.Fatal("subtask key migration failed", err)
+	}
 	srv := app.NewServer(cfg, db)
 	go srv.StartHealthScheduler(ctx)
 	if *createAdmin {

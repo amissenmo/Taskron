@@ -149,7 +149,10 @@ export class Units implements OnInit {
     <td class="small">{{ u.unit || '—' }}</td><td class="small">{{ u.job_title }}@if (u.company) {<br>{{ u.company }}}</td><td>{{ u.open_tasks | fa }}</td>@if (auth.can('points_report')) {<td><span class="badge bg-primary-subtle text-primary"><i class="bi bi-star ms-1"></i>{{ u.points | fa }}</span></td>}<td class="small">{{ (u.last_login || '—') | fa }}</td>
     <td>@if (u.active) {<span class="badge bg-success-subtle text-success">فعال</span>} @else {<span class="badge bg-secondary-subtle text-secondary">غیرفعال</span>}</td>
     <td class="text-nowrap">
-      @if (auth.is('super_admin') && u.id !== auth.user()?.id) {<button class="btn btn-sm btn-outline-primary ms-1" (click)="openInbox(u)" title="کارتابل: ورود به کارتابل این کارمند"><i class="bi bi-inbox"></i><span class="d-none d-xl-inline ms-1">کارتابل</span></button>}
+      @if (auth.is('super_admin')) {
+        @if (u.id !== auth.user()?.id) {<button class="btn btn-sm btn-outline-primary ms-1" (click)="openInbox(u)" title="کارتابل: ورود به کارتابل این کارمند"><i class="bi bi-inbox"></i><span class="d-none d-xl-inline ms-1">کارتابل</span></button>}
+        @else {<button class="btn btn-sm invisible ms-1" tabindex="-1" aria-hidden="true"><i class="bi bi-inbox"></i><span class="d-none d-xl-inline ms-1">کارتابل</span></button>}
+      }
       <button class="btn btn-sm btn-light ms-1" (click)="open(u)" title="ویرایش"><i class="bi bi-pencil"></i></button>
       @if (auth.can('users')) {<button class="btn btn-sm btn-outline-danger ms-1" (click)="removeUser(u)" title="حذف کاربر"><i class="bi bi-trash"></i></button>}</td></tr>}
 </tbody></table></div><app-pager [page]="data()?.page" [pages]="data()?.pages" [count]="data()?.count" (go)="load($event)" /></div>
