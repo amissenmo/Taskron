@@ -42,6 +42,7 @@ func main() {
 	}
 	srv := app.NewServer(cfg, db)
 	go srv.StartHealthScheduler(ctx)
+	go srv.StartReportScheduler(ctx)
 	if *createAdmin {
 		if err := app.CreateAdmin(ctx, srv); err != nil {
 			app.Fatal("create admin", err)

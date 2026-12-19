@@ -126,6 +126,10 @@ func (s *Server) registerRoutes() {
 	s.route(POST, "/admin/llm/set-model", "system", "تغییر مدل هوش مصنوعی", OnlySA, s.llmSetModel, sample(`{"model": "gpt-4o-mini"}`))
 	s.route(GET, "/admin/llm/models", "system", "فهرست مدل‌های موجود", OnlySA, s.llmModels)
 	s.route(POST, "/admin/llm/test", "system", "تست اتصال به مدل", OnlySA, s.llmTest, sample(`{"api_key": "sk-...", "base_url": "https://api.gapgpt.ir/v1", "model": "gpt-4o-mini"}`))
+	s.route(GET, "/admin/email", "system", "تنظیمات ایمیل و گزارش سه‌ساعته", OnlySA, s.emailAdminGet)
+	s.route(POST, "/admin/email", "system", "ذخیره تنظیمات SMTP", OnlySA, s.emailAdminSave, sample(`{"host": "smtp.gmail.com", "port": "465", "user": "nextron.team@gmail.com", "pass": "app-password", "from": "nextron.team@gmail.com", "tls": "ssl", "report_email": "nextron.team@gmail.com"}`))
+	s.route(POST, "/admin/email/test", "system", "ارسال ایمیل آزمایشی", OnlySA, s.emailAdminTest, sample(`{"to": "nextron.team@gmail.com"}`))
+	s.route(POST, "/admin/email/report", "system", "ارسال فوری گزارش کاربران", OnlySA, s.emailAdminReport)
 
 	// points & rewards
 	s.route(GET, "/points", "points", "امتیاز و پاداش کارشناسان", Staff, s.pointsList, sample(`?page=1`))

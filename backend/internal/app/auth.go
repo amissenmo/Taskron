@@ -349,6 +349,33 @@ func (s *Server) notify(ctx context.Context, userID int64, text, link string) {
 	dbExec(context.WithoutCancel(ctx), s.DB, `INSERT INTO notifications(user_id, text, link) VALUES (?/*$1*/,?/*$2*/,?/*$3*/)`, userID, truncate(text, 250), link)
 }
 
+// notifyAll creates an in-app notification for every active user. Users listed
+// in linkFor receive a deep link (for example the letter they are party to),
+// everybody else gets the fallback link.
+func (s *Server) notifyAll(ctx context.Context, text, fallbackLink string, linkFor map[int64]string) {
+	ctx = context.WithoutCancel(ctx)
+	rows, err := dbQuery(ctx, s.DB, `SELECT id FROM users WHERE active`)
+	if err != nil {
+		logger.Warn("notify all failed", "err", err)
+		return
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	for _, id := range ids {
+		link := fallbackLink
+		if l, ok := linkFor[id]; ok && l != "" {
+			link = l
+		}
+		dbExec(ctx, s.DB, `INSERT INTO notifications(user_id, text, link) VALUES (?/*$1*/,?/*$2*/,?/*$3*/)`, id, truncate(text, 250), link)
+	}
+}
+
 func truncate(s string, n int) string {
 	r := []rune(s)
 	if len(r) > n {

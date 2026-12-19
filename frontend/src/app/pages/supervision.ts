@@ -21,11 +21,12 @@ import { Badge, ExcelButton, FieldError, Modal, Pager, Stars } from '../shared/u
   <div class="col-md-5"><label>جستجو</label><input class="form-control form-control-sm" [(ngModel)]="f.q" (keyup.enter)="load(1)" placeholder="شماره، عنوان یا متن"></div>
   <div class="col-md-3"><label>وضعیت</label><select class="form-select form-select-sm" [(ngModel)]="f.status" (change)="load(1)"><option value="">همه</option>@for (s of meta.list('letter_statuses'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
 </div>
-<div class="card"><table class="table table-hover mb-0"><thead><tr><th>شماره</th><th>عنوان</th><th>نوع</th><th>فرستنده</th><th>وضعیت</th><th>بررسی‌کننده</th><th>تاریخ</th></tr></thead><tbody>
+<div class="card"><table class="table table-hover mb-0"><thead><tr><th>شماره</th><th>عنوان</th><th>نوع</th><th>فرستنده</th><th>وضعیت</th><th>بررسی‌کننده</th><th>تاریخ</th><th></th></tr></thead><tbody>
   @for (l of data()?.results; track l.id) {<tr (click)="view(l.id)" style="cursor:pointer">
     <td class="mono small">{{ l.number }}</td><td>{{ l.title }}</td><td class="small">{{ l.kind_label }}</td><td class="small">{{ l.from_name }}<br><span class="text-muted">{{ l.from_role }}</span></td>
-    <td><app-badge [value]="'l-' + l.status" [label]="l.status_label" /></td><td class="small">{{ l.reviewer || '—' }}</td><td class="small">{{ l.created_at | fa }}</td></tr>}
-  @empty {<tr><td colspan="7" class="text-center text-muted py-4">نامه‌ای نیست.</td></tr>}
+    <td><app-badge [value]="'l-' + l.status" [label]="l.status_label" /></td><td class="small">{{ l.reviewer || '—' }}</td><td class="small">{{ l.created_at | fa }}</td>
+    <td class="text-center"><button class="btn btn-sm btn-outline-danger" type="button" title="حذف نامه از نمای من" aria-label="حذف نامه از نمای من" (click)="$event.stopPropagation(); dismiss(l.id)"><i class="bi bi-trash"></i></button></td></tr>}
+  @empty {<tr><td colspan="8" class="text-center text-muted py-4">نامه‌ای نیست.</td></tr>}
 </tbody></table><app-pager [page]="data()?.page" [pages]="data()?.pages" [count]="data()?.count" (go)="load($event)" /></div>
 @if (form) {<app-modal title="نامه جدید" (close)="form = null">
   <label class="form-label">عنوان</label><input class="form-control mb-2" [(ngModel)]="form.title"><app-ferr [errors]="errors" name="title" />
@@ -33,7 +34,8 @@ import { Badge, ExcelButton, FieldError, Modal, Pager, Stars } from '../shared/u
   <label class="form-label">متن نامه</label><textarea class="form-control mb-3" rows="8" [(ngModel)]="form.body"></textarea>
   <button class="btn btn-primary" (click)="create()">ارسال برای بررسی</button></app-modal>}
 @if (open(); as l) {<app-modal [title]="l.number + ' — ' + l.title" (close)="open.set(null)">
-  <div class="small text-muted mb-2">{{ l.kind_label }} · از {{ l.from_name }} · {{ l.created_at | fa }} · <app-badge [value]="'l-' + l.status" [label]="l.status_label" /></div>
+  <div class="d-flex justify-content-between align-items-start gap-2 mb-2"><div class="small text-muted">{{ l.kind_label }} · از {{ l.from_name }} · {{ l.created_at | fa }} · <app-badge [value]="'l-' + l.status" [label]="l.status_label" /></div>
+    <button class="btn btn-sm btn-outline-danger flex-shrink-0" type="button" title="حذف نامه از نمای من" aria-label="حذف نامه از نمای من" (click)="dismiss(l.id)"><i class="bi bi-trash"></i></button></div>
   <div class="desc border rounded p-3 mb-3">{{ l.body }}</div>
   @if (l.review_note) {<div class="alert alert-light border small"><b>نظر بررسی‌کننده:</b> {{ l.review_note }}</div>}
   @if (l.can_review) {<label class="form-label">نظر / دستور</label><textarea class="form-control mb-2" rows="3" [(ngModel)]="note"></textarea>
@@ -49,9 +51,15 @@ export class Letters implements OnInit {
     if (this.form || this.open()) return;
     this.api.get('letters', { ...this.f, page: this.data()?.page || 1 }).subscribe({ next: r => this.data.set(r), error: () => {} });
   });
-  ngOnInit() { this.meta.load(); this.f.status = this.route.snapshot.queryParamMap.get('status') || ''; this.load(1); }
+  ngOnInit() { this.meta.load(); this.f.status = this.route.snapshot.queryParamMap.get('status') || ''; this.load(1); const id = Number(this.route.snapshot.paramMap.get('id')); if (id) this.view(id); }
   load(p: number) { this.api.get('letters', { ...this.f, page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
-  view(id: number) { this.note = ''; this.api.get(`letters/${id}`).subscribe({ next: r => this.open.set(r), error: e => this.toast.error(e) }); }
+  view(id: number) { this.note = ''; this.api.get(`letters/${id}`).subscribe({ next: r => this.open.set(r), error: e => { this.open.set(null); this.toast.error(e); } }); }
+  dismiss(id: number) {
+    this.api.delete(`my-messages/letter/${id}`).subscribe({
+      next: () => { this.toast.ok('نامه فقط از نمای شما حذف شد.'); if (this.open()?.id === id) this.open.set(null); this.load(this.data()?.page || 1); },
+      error: e => this.toast.error(e),
+    });
+  }
   create() { this.api.post('letters', this.form).subscribe({ next: (r: any) => { this.toast.ok(`نامه ${r.number} ارسال شد.`); this.form = null; this.load(1); }, error: e => { this.errors = e.error?.errors; this.toast.error(e); } }); }
   review(status: string) { this.api.post(`letters/${this.open().id}/review`, { status, note: this.note }).subscribe({ next: () => { this.toast.ok('نتیجه بررسی ثبت شد.'); this.open.set(null); this.load(1); }, error: e => this.toast.error(e) }); }
 }

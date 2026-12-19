@@ -423,8 +423,8 @@ func (s *Server) mailSend(w http.ResponseWriter, r *http.Request, u *User) error
 		errs["body"] = "متن پیام خالی است."
 	}
 	var o *int64
-	var role string
-	if err := dbQueryRow(ctx, s.DB, `SELECT org_id, role FROM users WHERE id=?/*$1*/ AND active`, in.ToID).Scan(&o, &role); err != nil {
+	var role, toName string
+	if err := dbQueryRow(ctx, s.DB, `SELECT org_id, role, full_name FROM users WHERE id=?/*$1*/ AND active`, in.ToID).Scan(&o, &role, &toName); err != nil {
 		errs["to_id"] = "گیرنده را انتخاب کنید."
 	} else if !u.Is(SA) && !is(o, u.OrgID) {
 		errs["to_id"] = "گیرنده عضو سازمان شما نیست."
@@ -440,9 +440,12 @@ func (s *Server) mailSend(w http.ResponseWriter, r *http.Request, u *User) error
 	if err != nil {
 		return err
 	}
-	if in.ToID != u.ID {
-		s.notify(ctx, in.ToID, fmt.Sprintf("پیام جدید از %s: %s", u.FullName, in.Subject), fmt.Sprintf("/mail/%d", id))
-	}
+	// Every active user sees the bell badge for both sent and received mail;
+	// the sender and the recipient get the deep link to this message.
+	detail := fmt.Sprintf("/mail/%d", id)
+	s.notifyAll(ctx, fmt.Sprintf("نامه جدید از %s به %s: %s", u.FullName, toName, strings.TrimSpace(in.Subject)), "/mail",
+		map[int64]string{in.ToID: detail, u.ID: detail})
+	s.emailMailDetails(id)
 	writeJSON(w, 201, H{"id": id})
 	return nil
 }

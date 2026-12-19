@@ -230,7 +230,7 @@ export class TicketDetail implements OnInit {
   <button class="btn btn-primary" (click)="sendMail()">ارسال</button></app-modal>}`,
 })
 export class Mail implements OnInit {
-  private api = inject(ApiService); private toast = inject(ToastService);
+  private api = inject(ApiService); private toast = inject(ToastService); private route = inject(ActivatedRoute);
   data = signal<any>(null); open = signal<any>(null); box = 'inbox'; q = '';
   boxes = [{ v: 'inbox', l: 'دریافتی' }, { v: 'sent', l: 'ارسالی' }, { v: 'archive', l: 'بایگانی' }];
   form: any = null; people: any[] = []; errors: any = null; err = '';
@@ -240,7 +240,12 @@ export class Mail implements OnInit {
     const openId = this.open()?.mail?.id;
     if (openId) this.api.get(`mail/${openId}`).subscribe({ next: r => this.open.set(r), error: () => {} });
   });
-  ngOnInit() { this.load(1); this.api.get('people').subscribe({ next: p => this.people = p || [], error: () => {} }); }
+  ngOnInit() {
+    this.load(1);
+    this.api.get('people').subscribe({ next: p => this.people = p || [], error: () => {} });
+    const id = Number(this.route.snapshot.paramMap.get('id'));
+    if (id) this.view(id);
+  }
   load(p: number) { this.api.get('mail', { box: this.box, q: this.q, page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
   view(id: number) {
     this.api.get(`mail/${id}`).subscribe({

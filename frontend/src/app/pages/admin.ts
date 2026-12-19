@@ -417,6 +417,32 @@ export class Audit implements OnInit {
   </div>
 </div>
 
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-envelope-at ms-1"></i>ایمیل، گزارش سه‌ساعته کاربران و ایمیل هر نامه</span>
+    <span class="small" [class.text-success]="email()?.configured" [class.text-danger]="!email()?.configured">
+      @if (email()?.configured) {<i class="bi bi-check-circle ms-1"></i>فعال — گیرنده گزارش و نامه‌ها: <span class="mono" dir="ltr">{{ email()?.report_email }}</span>} @else {تنظیم نشده؛ مشخصات SMTP را وارد کنید.}
+    </span>
+  </div>
+  <div class="card-body">
+    <div class="row g-2 align-items-end">
+      <div class="col-lg-3"><label class="form-label small">میزبان SMTP</label><input class="form-control form-control-sm" dir="ltr" [(ngModel)]="emailForm.host" placeholder="smtp.gmail.com"></div>
+      <div class="col-lg-2"><label class="form-label small">پورت</label><input class="form-control form-control-sm" dir="ltr" [(ngModel)]="emailForm.port" placeholder="465"></div>
+      <div class="col-lg-2"><label class="form-label small">امنیت</label><select class="form-select form-select-sm" [(ngModel)]="emailForm.tls"><option value="ssl">SSL (۴۶۵)</option><option value="starttls">STARTTLS (۵۸۷)</option><option value="none">بدون رمزنگاری</option></select></div>
+      <div class="col-lg-2"><label class="form-label small">نام کاربری</label><input class="form-control form-control-sm" dir="ltr" autocomplete="off" [(ngModel)]="emailForm.user"></div>
+      <div class="col-lg-3"><label class="form-label small">رمز / App Password</label><input type="password" class="form-control form-control-sm" dir="ltr" autocomplete="new-password" [(ngModel)]="emailForm.pass" [placeholder]="email()?.has_pass ? 'ذخیره‌شده ' + (email()?.pass_hint || '') + ' — برای تغییر وارد کنید' : 'رمز اپلیکیشن'"></div>
+      <div class="col-lg-3"><label class="form-label small">فرستنده (From)</label><input class="form-control form-control-sm" dir="ltr" [(ngModel)]="emailForm.from" placeholder="nextron.team@gmail.com"></div>
+      <div class="col-lg-3"><label class="form-label small">گیرنده گزارش سه‌ساعته و نامه‌ها</label><input class="form-control form-control-sm" dir="ltr" [(ngModel)]="emailForm.report_email" placeholder="nextron.team@gmail.com"></div>
+      <div class="col-lg-6 d-flex gap-2 flex-wrap">
+        <button class="btn btn-sm btn-primary" (click)="saveEmail()" [disabled]="emailBusy()"><i class="bi bi-save ms-1"></i>ذخیره تنظیمات ایمیل</button>
+        <button class="btn btn-sm btn-success" (click)="testEmail()" [disabled]="emailBusy()"><i class="bi bi-send ms-1"></i>ایمیل آزمایشی</button>
+        <button class="btn btn-sm btn-outline-primary" (click)="sendReport()" [disabled]="emailBusy()"><i class="bi bi-bar-chart ms-1"></i>ارسال فوری گزارش کاربران</button>
+      </div>
+    </div>
+    <div class="small text-muted mt-2">گزارش کلی کاربران هر ۳ ساعت یک‌بار به‌صورت خودکار ارسال می‌شود و برای هر نامه یا پیام جدید یک ایمیل جداگانه با جزئیات فرستنده، گیرنده، موضوع و متن فرستاده می‌شود.@if (email()?.last_report_at) { آخرین گزارش: {{ email()?.last_report_at | fa }}}</div>
+  </div>
+</div>
+
 @if (data(); as d) {
 <div class="row g-3 mb-3">
   <div class="col-md-3 col-6"><div class="card kpi"><div><div class="l">دیتابیس</div><div class="v fs-5" [class.text-success]="d.health.db" [class.text-danger]="!d.health.db">{{ d.health.db ? 'سالم' : 'قطع' }}</div></div><div class="i" style="background:#e4f6ec;color:#17723f"><i class="bi bi-database-check"></i></div></div></div>
@@ -461,6 +487,8 @@ export class ApiExplorer implements OnInit {
   data = signal<any>(null); q = ''; sel: any = null; path = ''; body = ''; resp: any = null; busy = false;
   llm = signal<any>(null); llmResult = signal<any>(null); models = signal<string[]>([]); llmBusy = signal(false); modelPicker = signal(false);
   llmForm: any = { api_key: '', base_url: '', model: '' };
+  email = signal<any>(null); emailBusy = signal(false);
+  emailForm: any = { host: '', port: '465', tls: 'ssl', user: '', pass: '', from: '', report_email: 'nextron.team@gmail.com' };
   health = signal<any>(null); healthBusy = signal(false); healthForm: any = { enabled: false, interval_minutes: 60 };
   private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
     this.api.get('admin/api/health').subscribe({ next: (r: any) => this.health.set(r), error: () => {} });
@@ -475,7 +503,37 @@ export class ApiExplorer implements OnInit {
     }
     return Object.entries(out).map(([name, items]) => ({ name, items: items as any[] }));
   }
-  ngOnInit() { this.api.get('admin/api').subscribe(r => this.data.set(r)); this.loadLlm(); this.loadHealth(); }
+  ngOnInit() { this.api.get('admin/api').subscribe(r => this.data.set(r)); this.loadLlm(); this.loadEmail(); this.loadHealth(); }
+  loadEmail() {
+    this.api.get('admin/email').subscribe({
+      next: (r: any) => {
+        this.email.set(r);
+        this.emailForm = { host: r.host || '', port: r.port || '465', tls: r.tls || 'ssl', user: r.user || '', pass: '', from: r.from || '', report_email: r.report_email || 'nextron.team@gmail.com' };
+      },
+      error: () => {},
+    });
+  }
+  saveEmail() {
+    this.emailBusy.set(true);
+    this.api.post('admin/email', this.emailForm).subscribe({
+      next: () => { this.emailBusy.set(false); this.emailForm.pass = ''; this.toast.ok('تنظیمات ایمیل ذخیره شد.'); this.loadEmail(); },
+      error: e => { this.emailBusy.set(false); this.toast.error(e); },
+    });
+  }
+  testEmail() {
+    this.emailBusy.set(true);
+    this.api.post('admin/email/test', { to: this.emailForm.report_email || '' }).subscribe({
+      next: (r: any) => { this.emailBusy.set(false); this.toast.ok(`ایمیل آزمایشی به ${r.to} ارسال شد.`); },
+      error: e => { this.emailBusy.set(false); this.toast.error(e); },
+    });
+  }
+  sendReport() {
+    this.emailBusy.set(true);
+    this.api.post('admin/email/report', {}).subscribe({
+      next: (r: any) => { this.emailBusy.set(false); this.toast.ok(`گزارش کاربران به ${r.to} ارسال شد.`); this.loadEmail(); },
+      error: e => { this.emailBusy.set(false); this.toast.error(e); },
+    });
+  }
   loadHealth() {
     this.api.get('admin/api/health').subscribe({
       next: (r: any) => { this.health.set(r); this.healthForm = { enabled: !!r.enabled, interval_minutes: r.interval || 60 }; },

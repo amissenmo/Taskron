@@ -172,10 +172,16 @@ export class Payments implements OnInit {
 export class Reports implements OnInit, OnDestroy {
   private api = inject(ApiService); private toast = inject(ToastService); private route = inject(ActivatedRoute);
   @ViewChild('chart') canvas?: ElementRef<HTMLCanvasElement>;
-  data = signal<any>(null); type = 'staff'; from = ''; to = ''; private chart?: Chart;
+  data = signal<any>(null); type = 'staff'; from = ''; to = ''; private chart?: Chart; private themeObs?: MutationObserver;
   params = signal<any>({ type: 'staff' });
-  ngOnInit() { this.type = this.route.snapshot.queryParamMap.get('type') || 'staff'; this.load(); }
-  ngOnDestroy() { this.chart?.destroy(); }
+  ngOnInit() {
+    this.type = this.route.snapshot.queryParamMap.get('type') || 'staff';
+    this.load();
+    // Redraw the chart with palette-matched text when the shell switches theme.
+    this.themeObs = new MutationObserver(() => { if (this.data()) this.draw(); });
+    this.themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  }
+  ngOnDestroy() { this.chart?.destroy(); this.themeObs?.disconnect(); }
   load() {
     const p = { type: this.type, from: this.from, to: this.to };
     this.params.set(p);
@@ -200,6 +206,11 @@ export class Reports implements OnInit, OnDestroy {
       default: return;
     }
     cfg.options = { ...(cfg.options || {}), maintainAspectRatio: false, plugins: { legend: { position: 'bottom', rtl: true } } };
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    Chart.defaults.color = dark ? '#cbd5e1' : '#64748b';
+    Chart.defaults.borderColor = dark ? '#334155' : '#e3e8ef';
+    cfg.options.scales = { ...(cfg.options.scales || {}), x: { ...(cfg.options.scales?.x || {}), ticks: { color: Chart.defaults.color }, grid: { color: Chart.defaults.borderColor } }, y: { ...(cfg.options.scales?.y || {}), ticks: { color: Chart.defaults.color }, grid: { color: Chart.defaults.borderColor } } };
+    cfg.options.plugins = { ...(cfg.options.plugins || {}), legend: { position: 'bottom', rtl: true, labels: { color: Chart.defaults.color } } };
     this.chart = new Chart(el, cfg);
   }
 }
