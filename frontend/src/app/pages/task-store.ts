@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
+import { AuthService } from '../core/auth.service';
 import { AutoRefreshService } from '../core/auto-refresh.service';
 import { ToastService } from '../core/toast.service';
 import { FaPipe } from '../shared/pipes';
@@ -24,21 +25,44 @@ import { Badge, Due, Modal, Pager, Stars } from '../shared/ui';
   <div class="col-md-2"><button class="btn btn-sm btn-primary w-100" (click)="apply()">جستجو</button></div>
 </div>
 
+@if (selectedCount() > 0) {
+<div class="alert alert-secondary d-flex flex-wrap gap-2 align-items-center mb-3">
+  <b>{{ selectedCount() | fa }}</b> <span>تسک انتخاب شده</span>
+  <div class="d-flex flex-wrap gap-2 align-items-center ms-auto">
+    <input class="form-control form-control-sm" style="width:180px" [(ngModel)]="bulkCategory" placeholder="دسته‌بندی جدید">
+    <select class="form-select form-select-sm" style="width:170px" [(ngModel)]="bulkStatus">
+      <option value="">تغییر وضعیت...</option>
+      <option value="new">جدید</option>
+      <option value="todo">آماده انجام</option>
+      <option value="in_progress">در حال انجام</option>
+      <option value="review">بازبینی</option>
+      <option value="done">انجام‌شده</option>
+      <option value="rejected">رد شده</option>
+    </select>
+    <button class="btn btn-sm btn-outline-primary" (click)="bulkUpdate()" [disabled]="busy"><i class="bi bi-check2-square ms-1"></i>اعمال تغییر گروهی</button>
+    @if (auth.is('super_admin')) {<button class="btn btn-sm btn-outline-danger" (click)="bulkDelete()" [disabled]="busy"><i class="bi bi-trash3 ms-1"></i>حذف انتخاب‌شده‌ها</button>}
+    <button class="btn btn-sm btn-light" (click)="clearSelection()">لغو انتخاب</button>
+  </div>
+</div>}
+
 @if (data(); as d) {
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0"><thead><tr>
+  <th style="width:36px"><input type="checkbox" class="form-check-input" [checked]="allSelectedOnPage()" (change)="toggleAll($any($event.target).checked)" title="انتخاب همه"></th>
   <th>تسک</th><th>وضعیت</th><th>امتیاز تسک</th><th>آخرین ارجاع</th><th>کارتابل گیرنده</th><th>اقدام</th>
 </tr></thead><tbody>
-  @for (t of d.results; track t.id) {<tr class="clickable-row" role="link" tabindex="0" [attr.aria-label]="'باز کردن تسک ' + t.key" (click)="openTask(t, $event)" (keydown.enter)="openTask(t, $event)" (keydown.space)="$event.preventDefault(); openTask(t, $event)">
+  @for (t of d.results; track t.id) {<tr class="clickable-row" [class.table-active]="isSelected(t.key)" role="link" tabindex="0" [attr.aria-label]="'باز کردن تسک ' + t.key" (click)="openTask(t, $event)" (keydown.enter)="openTask(t, $event)" (keydown.space)="$event.preventDefault(); openTask(t, $event)">
+    <td (click)="$event.stopPropagation()"><input type="checkbox" class="form-check-input" [checked]="isSelected(t.key)" (change)="toggleOne(t.key, $any($event.target).checked)"></td>
     <td><a class="mono text-muted ms-1" [routerLink]="['/tasks', t.key]">{{ t.key }}</a><a class="text-dark d-block" [routerLink]="['/tasks', t.key]">{{ t.title }}</a>
-      <small class="text-muted">{{ t.creator || '—' }} @if (t.assignee) { · مسئول: {{ t.assignee }}} @if (t.unit) { · {{ t.unit }}}</small></td>
+      <small class="text-muted">{{ t.creator || '—' }} @if (t.assignee) { • مسئول: {{ t.assignee }}} @if (t.unit) { • {{ t.unit }}}</small></td>
     <td><app-badge [value]="t.status" [label]="t.status_label" /><div class="small mt-1"><app-due [t]="t" /></div></td>
     <td>@if (t.rating) {<app-stars [value]="t.rating" [attr.title]="'امتیاز تعیین‌شده توسط ایجادکننده'" />} @else {<span class="text-muted small">امتیاز نشده</span>}</td>
     <td class="small">@if (t.last_referral_to || t.last_referral_unit) {<b>{{ t.last_referral_to || t.last_referral_unit }}</b><div class="text-muted">{{ t.last_referral_at | fa }}</div>} @else {<span class="text-muted">—</span>}</td>
     <td>@if (t.reached_inbox) {<span class="badge bg-success-subtle text-success"><i class="bi bi-check2-circle ms-1"></i>در کارتابل گیرنده</span>} @else {<span class="badge bg-secondary-subtle text-secondary">ارجاع نشده / در جریان</span>}</td>
     <td class="text-nowrap">
       @if (t.can_refer) {<button class="btn btn-sm btn-outline-primary ms-1" (click)="$event.stopPropagation(); openRefer(t)"><i class="bi bi-signpost-split ms-1"></i>ارجاع</button>}
+      <a class="btn btn-sm btn-light ms-1" [routerLink]="['/tasks', t.key, 'edit']" (click)="$event.stopPropagation()" title="ویرایش"><i class="bi bi-pencil"></i></a>
     </td></tr>}
-    @empty {<tr><td colspan="6" class="text-center text-muted py-4">تسکی یافت نشد.</td></tr>}
+    @empty {<tr><td colspan="7" class="text-center text-muted py-4">تسکی یافت نشد.</td></tr>}
 </tbody></table></div><app-pager [page]="d.page" [pages]="d.pages" [count]="d.count" (go)="go($event)" /></div>
 } @else {<div class="text-center text-muted py-5"><span class="spinner-border"></span></div>}
 
@@ -69,27 +93,75 @@ import { Badge, Due, Modal, Pager, Stars } from '../shared/ui';
 })
 export class TaskStore implements OnInit {
   private api = inject(ApiService); private toast = inject(ToastService); private router = inject(Router);
+  auth = inject(AuthService);
   data = signal<any>(null); f: any = { q: '', status: '', state: '', rating: '' }; page = 1;
   referOpen = signal(false); targets = signal<any>({ people: [], units: [] }); refTask: any = null;
   ref: any = { to_user: 0, to_unit: 0, note: '' }; pickQ = ''; showPick = false; selPerson: any = null;
   busy = false;
+  selected = signal<Set<string>>(new Set());
+  bulkCategory = '';
+  bulkStatus = '';
   private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
     if (this.referOpen() || this.busy) return;
-    this.api.get('task-store', { ...this.f, page: this.page }).subscribe({ next: r => this.data.set(r), error: () => {} });
+    this.api.get('task-store', { ...this.f, page: this.page }).subscribe({ next: r => { this.data.set(r); this.pruneSelection(); }, error: () => {} });
   });
 
   ngOnInit() { this.load(1); }
   load(p: number) {
     this.page = p;
     const params: any = { ...this.f, page: p };
-    this.api.get('task-store', params).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) });
+    this.api.get('task-store', params).subscribe({ next: r => { this.data.set(r); this.pruneSelection(); }, error: e => this.toast.error(e) });
   }
-  apply() { this.load(1); }
+  apply() { this.selected.set(new Set()); this.load(1); }
   go(p: number) { this.page = p; this.load(p); }
   openTask(task: any, event: Event) {
     const target = event.target as HTMLElement;
-    if (target.closest('a,button')) return;
+    if (target.closest('a,button,input,label')) return;
     this.router.navigate(['/tasks', task.key]);
+  }
+  selectedCount() { return this.selected().size; }
+  isSelected(key: string) { return this.selected().has(key); }
+  toggleOne(key: string, checked: boolean) {
+    const next = new Set(this.selected());
+    if (checked) next.add(key); else next.delete(key);
+    this.selected.set(next);
+  }
+  allVisibleKeys(): string[] { return (this.data()?.results || []).map((t: any) => t.key); }
+  allSelectedOnPage() { const keys = this.allVisibleKeys(); return keys.length > 0 && keys.every(k => this.selected().has(k)); }
+  toggleAll(checked: boolean) {
+    const next = new Set(this.selected());
+    for (const k of this.allVisibleKeys()) { if (checked) next.add(k); else next.delete(k); }
+    this.selected.set(next);
+  }
+  pruneSelection() {
+    const visible = new Set(this.allVisibleKeys());
+    // keep selections across pages only if still visible? keep all; no-op
+    if (!visible.size && !this.selected().size) return;
+  }
+  clearSelection() { this.selected.set(new Set()); this.bulkCategory = ''; this.bulkStatus = ''; }
+  selectedKeys(): string[] { return Array.from(this.selected()); }
+  bulkDelete() {
+    const keys = this.selectedKeys();
+    if (!keys.length || this.busy) return;
+    if (!confirm(`حذف ${keys.length} تسک انتخاب‌شده؟ این کار تسک‌ها و فایل‌های پیوست‌شان را حذف می‌کند و برگشت‌پذیر نیست.`)) return;
+    this.busy = true;
+    this.api.post('task-store/bulk-delete', { keys }).subscribe({
+      next: (r: any) => { this.busy = false; this.toast.ok(r?.detail || 'تسک‌ها حذف شدند.'); this.clearSelection(); this.load(this.page); },
+      error: e => { this.busy = false; this.toast.error(e, 'حذف گروهی انجام نشد.'); },
+    });
+  }
+  bulkUpdate() {
+    const keys = this.selectedKeys();
+    if (!keys.length || this.busy) return;
+    const body: any = { keys };
+    if (this.bulkCategory.trim()) body.category = this.bulkCategory.trim();
+    if (this.bulkStatus) body.status = this.bulkStatus;
+    if (!body.category && !body.status) { this.toast.show('یک تغییر انتخاب کنید (دسته‌بندی یا وضعیت).', 'warning'); return; }
+    this.busy = true;
+    this.api.post('task-store/bulk-update', body).subscribe({
+      next: (r: any) => { this.busy = false; this.toast.ok(r?.detail || 'تغییرات گروهی ذخیره شد.'); this.clearSelection(); this.load(this.page); },
+      error: e => { this.busy = false; this.toast.error(e, 'تغییر گروهی انجام نشد.'); },
+    });
   }
 
   openRefer(t: any) {

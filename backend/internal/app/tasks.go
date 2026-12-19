@@ -404,7 +404,9 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, u *User) err
 		if !u.Is(SA, OM, PM, SV, SUP, CUS) {
 			return Err(403, "مهندس نرم‌افزار فقط زیرتسک تعریف می‌کند؛ تسک اصلی را مدیر پروژه، ناظر یا مشتری تعریف می‌کند.")
 		}
-		if projectInput != 0 {
+		if projectInput == 0 {
+			errs["project_id"] = "انتخاب پروژه الزامی است."
+		} else {
 			var po int64
 			var cust *int64
 			if err := dbQueryRow(ctx, s.DB, `SELECT org_id, customer_id FROM projects WHERE id=?/*$1*/`, projectInput).Scan(&po, &cust); err != nil {
@@ -421,7 +423,7 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, u *User) err
 		}
 	}
 	if orgID == 0 {
-		errs["project_id"] = "برای مدیر ارشد، انتخاب پروژه لازم است تا سازمان مشخص شود."
+		errs["project_id"] = "برای مدیر ارشدی انتخاب پروژه لازم است تا سازمان مشخص شود."
 	}
 	if len(errs) > 0 {
 		return FieldErr(errs)
@@ -636,13 +638,17 @@ func (s *Server) taskUpdate(w http.ResponseWriter, r *http.Request, u *User) err
 		set("due_date", optDate(in.DueDate, "due_date", errs))
 		if in.ProjectID != nil && *in.ProjectID != projectID {
 			if *in.ProjectID == 0 {
-				set("project_id", nil)
-				projectChanged = true
-				projectID = 0
+				if toInt64(before["parent_id"]) == 0 {
+					errs["project_id"] = "انتخاب پروژه الزامی است."
+				} else {
+					set("project_id", nil)
+					projectChanged = true
+					projectID = 0
+				}
 			} else {
 				var projectOrg int64
 				if err := dbQueryRow(ctx, tx, `SELECT org_id FROM projects WHERE id=?/*$1*/`, *in.ProjectID).Scan(&projectOrg); err != nil || projectOrg != toInt64(before["org_id"]) {
-					errs["project_id"] = "پروژه باید متعلق به همین سازمان باشد."
+					errs["project_id"] = "پروژه معتبر یا متعلق به همین سازمان نیست."
 				} else {
 					set("project_id", *in.ProjectID)
 					projectChanged = true

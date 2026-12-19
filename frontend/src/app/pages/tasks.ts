@@ -123,8 +123,8 @@ export class TaskList implements OnInit {
 <form (ngSubmit)="save()" class="row g-3">
   @if (err) {<div class="col-12"><div class="alert alert-danger py-2 small mb-0">{{ err }}</div></div>}
   <div class="col-12"><label class="form-label">عنوان</label><input class="form-control" name="title" [(ngModel)]="m.title" [disabled]="key && !canEdit"><app-ferr [errors]="errors" name="title" /></div>
-  @if (!parentKey && !key) {<div class="col-md-6"><label class="form-label">پروژه {{ auth.is('super_admin') ? '' : '(اختیاری)' }}</label>
-    <select class="form-select" name="project" [(ngModel)]="m.project_id"><option [ngValue]="0">بدون پروژه</option>@for (p of activeProjects; track p.id) {<option [ngValue]="p.id">{{ p.name }}</option>}</select><app-ferr [errors]="errors" name="project_id" /></div>}
+    @if (!parentKey && !key) {<div class="col-md-6"><label class="form-label">پروژه <span class="text-danger">*</span></label>
+    <select class="form-select" name="project" [(ngModel)]="m.project_id" [class.is-invalid]="errors?.project_id"><option [ngValue]="0">انتخاب پروژه...</option>@for (p of activeProjects; track p.id) {<option [ngValue]="p.id">{{ p.name }}</option>}</select><app-ferr [errors]="errors" name="project_id" /></div>}
   @if (key && !parentKey && auth.can('tasks_manage')) {<div class="col-md-6"><label class="form-label">پروژه</label>
     <select class="form-select" name="project" [(ngModel)]="m.project_id"><option [ngValue]="0">بدون پروژه</option>@for (p of taskProjects; track p.id) {<option [ngValue]="p.id">{{ p.name }}</option>}</select><app-ferr [errors]="errors" name="project_id" /></div>}
   <div class="col-md-3 col-6"><label class="form-label">نوع</label><select class="form-select" name="type" [(ngModel)]="m.type" [disabled]="key && !canEdit">@for (s of meta.list('task_types'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
@@ -181,7 +181,7 @@ export class TaskList implements OnInit {
     }
   </div>}
   <div class="col-12 d-flex gap-2"><button class="btn btn-primary" [disabled]="busy || (key && (loadingTask || taskLoadFailed))">{{ key ? 'ذخیره تغییرات' : (auth.is('customer') ? 'ثبت و ارسال به ناظر' : 'ثبت تسک') }}</button>
-    <a class="btn btn-light" [routerLink]="key ? ['/tasks', key] : (parentKey ? ['/tasks', parentKey] : ['/tasks'])">انصراف</a></div>
+    <button type="button" class="btn btn-light" (click)="cancel()">انصراف</button></div>
 </form></div></div>`,
 })
 export class TaskForm implements OnInit {
@@ -258,9 +258,21 @@ export class TaskForm implements OnInit {
     }));
     this.loadingTask = false;
   }
+  cancel() {
+    if (window.history.length > 1) { window.history.back(); return; }
+    if (this.key) this.router.navigate(['/tasks', this.key]);
+    else if (this.parentKey) this.router.navigate(['/tasks', this.parentKey]);
+    else this.router.navigate(['/tasks']);
+  }
   save() {
     if (this.key && (this.loadingTask || this.taskLoadFailed)) return;
-    this.busy = true; this.errors = null; this.err = '';
+    this.errors = null; this.err = '';
+    if (!this.key && !this.parentKey && !Number(this.m.project_id)) {
+      this.errors = { project_id: 'انتخاب پروژه الزامی است.' };
+      this.err = 'ابتدا پروژه را انتخاب کنید.';
+      return;
+    }
+    this.busy = true;
     const body: any = { ...this.m, parent_key: this.parentKey };
     body.subtasks = (this.m.subtasks || []).map((s: string) => (s || '').trim()).filter((s: string) => !!s);
     // each subtask title travels with its own description
@@ -285,9 +297,9 @@ export class TaskForm implements OnInit {
     req.subscribe({
       next: (r: any) => {
         this.toast.ok(this.key ? 'تغییرات ذخیره شد.' : this.parentKey ? 'زیرتسک اضافه شد.' : `تسک ${r.key} ثبت شد.`);
-        if (this.key) this.router.navigate(['/tasks', this.key]);
-        else if (this.parentKey) this.router.navigate(['/tasks', this.parentKey]);
-        else this.router.navigate(['/tasks', r.key]);
+        if (this.key) this.router.navigate(['/tasks', this.key], { replaceUrl: true });
+        else if (this.parentKey) this.router.navigate(['/tasks', this.parentKey], { replaceUrl: true });
+        else this.router.navigate(['/tasks', r.key], { replaceUrl: true });
       },
       error: e => { this.busy = false; this.errors = e.error?.errors; this.err = e.error?.detail || 'ذخیره انجام نشد.'; },
     });

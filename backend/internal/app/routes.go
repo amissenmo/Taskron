@@ -78,6 +78,8 @@ func (s *Server) registerRoutes() {
 	s.route(GET, "/tasks/{key}/refer-targets", "tasks", "گیرندگان مجاز ارجاع", Referrers, s.referTargets)
 	s.route(POST, "/tasks/{key}/refer", "tasks", "ارجاع تسک", Referrers, s.taskRefer, sample(`{"to_user": 4, "to_unit": 0, "note": "لطفاً بررسی شود"}`))
 	s.route(GET, "/task-store", "tasks", "انبار تسک (ارجاع و امتیازدهی)", Managers, s.taskStore)
+	s.route(POST, "/task-store/bulk-delete", "tasks", "حذف گروهی تسک‌ها", OnlySA, s.taskStoreBulkDelete)
+	s.route(POST, "/task-store/bulk-update", "tasks", "ویرایش گروهی تسک‌ها", Managers, s.taskStoreBulkUpdate)
 	s.route(POST, "/tasks/{key}/comments", "tasks", "ثبت نظر روی تسک", All, s.taskComment, sample(`{"body": "@username متن نظر", "internal": false}`))
 
 	// tickets & mail

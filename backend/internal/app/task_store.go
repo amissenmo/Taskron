@@ -1,6 +1,9 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"fmt"
 	"net/http"
 )
@@ -73,4 +76,113 @@ func ptrID(v any) *int64 {
 		return nil
 	}
 	return &n
+}
+
+// taskStoreBulkDelete deletes selected tasks. Super admin only (destructive).
+func (s *Server) taskStoreBulkDelete(w http.ResponseWriter, r *http.Request, u *User) error {
+	if !u.Is(SA) {
+		return ErrForbidden
+	}
+	var in struct { Keys []string `json:"keys"` }
+	if err := decode(r, &in); err != nil { return err }
+	if len(in.Keys) == 0 { return Bad("هیچ تسکی انتخاب نشده است.") }
+	if len(in.Keys) > 200 { return Bad("حداکثر ۲۰۰ تسک در هر بار قابل حذف است.") }
+	ctx := r.Context()
+	deleted := 0
+	for _, key := range in.Keys {
+		key = strings.TrimSpace(key)
+		if key == "" { continue }
+		t, err := s.findTask(ctx, u, key)
+		if err != nil { continue }
+		// reuse purge logic by inlining minimal safe delete+file cleanup
+		tree, err := s.list(ctx, `WITH RECURSIVE tree AS (
+			SELECT id FROM tasks WHERE id=?/*$1*/
+			UNION ALL
+			SELECT c.id FROM tasks c JOIN tree ON c.parent_id = tree.id
+		) SELECT id FROM tree`, t.ID)
+		if err != nil { return err }
+		ids := []int64{}
+		for _, row := range tree { ids = append(ids, toInt64(row["id"])) }
+		if len(ids) == 0 { ids = []int64{t.ID} }
+		stored := []string{}
+		for _, id := range ids {
+			frows, err := s.list(ctx, `SELECT stored_name FROM task_attachments WHERE task_id=?/*$1*/`, id)
+			if err == nil {
+				for _, row := range frows { if n := fmt.Sprint(row["stored_name"]); n != "" && n != "<nil>" { stored = append(stored, n) } }
+			}
+		}
+		if _, err := dbExec(ctx, s.DB, `DELETE FROM tasks WHERE id=?/*$1*/`, t.ID); err != nil { return err }
+		dir := s.attachStore()
+		for _, n := range stored { _ = os.Remove(filepath.Join(dir, n)) }
+		s.audit(r, u, "task", "حذف گروهی تسک", "task", t.Key, t.Title)
+		deleted++
+	}
+	if deleted == 0 { return Bad("تسک معتبری برای حذف پیدا نشد.") }
+	writeJSON(w, 200, map[string]any{"detail": fmt.Sprintf("%d تسک حذف شد.", deleted), "deleted": deleted})
+	return nil
+}
+
+// taskStoreBulkUpdate applies safe batch edits (category/status) to selected tasks.
+func (s *Server) taskStoreBulkUpdate(w http.ResponseWriter, r *http.Request, u *User) error {
+	if !u.Is(SA, OM, PM, SV) {
+		return ErrForbidden
+	}
+	var in struct {
+		Keys     []string `json:"keys"`
+		Category *string  `json:"category"`
+		Status   *string  `json:"status"`
+	}
+	if err := decode(r, &in); err != nil { return err }
+	if len(in.Keys) == 0 { return Bad("هیچ تسکی انتخاب نشده است.") }
+	if len(in.Keys) > 200 { return Bad("حداکثر ۲۰۰ تسک در هر بار قابل ویرایش است.") }
+	if in.Category == nil && (in.Status == nil || strings.TrimSpace(*in.Status) == "") {
+		return Bad("هیچ تغییری انتخاب نشده است.")
+	}
+	status := ""
+	if in.Status != nil {
+		status = strings.TrimSpace(*in.Status)
+		if status != "" {
+			if _, ok := TaskStatusLabels[status]; !ok { return Bad("وضعیت انتخاب‌شده معتبر نیست.") }
+		}
+	}
+	ctx := r.Context()
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil { return err }
+	defer tx.Rollback()
+	updated := 0
+	for _, key := range in.Keys {
+		key = strings.TrimSpace(key)
+		if key == "" { continue }
+		var id int64
+		var currentStatus string
+		var orgID int64
+		if err := dbQueryRow(ctx, tx, `SELECT id, status, org_id FROM tasks WHERE key=?/*$1*/ LIMIT 1`, key).Scan(&id, &currentStatus, &orgID); err != nil { continue }
+		if !u.Is(SA) && orgID != u.OrgID { continue }
+		sets := []string{}
+		args := []any{}
+		if in.Category != nil {
+			sets = append(sets, "category=?")
+			args = append(args, strings.TrimSpace(*in.Category))
+		}
+		if status != "" && status != currentStatus {
+			if status == "done" {
+				if err := ensureTaskCanComplete(ctx, tx, id); err != nil { return err }
+				sets = append(sets, "status=?", "completed_at=COALESCE(completed_at, now())")
+				args = append(args, status)
+			} else {
+				sets = append(sets, "status=?", "completed_at=NULL")
+				args = append(args, status)
+			}
+		}
+		if len(sets) == 0 { continue }
+		sets = append(sets, "updated_at=now()")
+		args = append(args, id)
+		q := "UPDATE tasks SET " + strings.Join(sets, ", ") + " WHERE id=?"
+		if _, err := dbExec(ctx, tx, q, args...); err != nil { return err }
+		dbExec(ctx, tx, `INSERT INTO task_history(task_id, user_id, field, new_value) VALUES (?/*$1*/,?/*$2*/,'ویرایش گروهی',?/*$3*/)`, id, u.ID, "bulk update")
+		updated++
+	}
+	if err := tx.Commit(); err != nil { return err }
+	writeJSON(w, 200, map[string]any{"detail": fmt.Sprintf("%d تسک به‌روزرسانی شد.", updated), "updated": updated})
+	return nil
 }
