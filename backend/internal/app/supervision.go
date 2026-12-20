@@ -299,6 +299,7 @@ func (s *Server) followupList(w http.ResponseWriter, r *http.Request, u *User) e
 	if !u.Is(SA) {
 		wh.Add("(f.created_by=? OR f.assigned_to=?)", u.ID, u.ID)
 	}
+	wh.Add("NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=? AND d.kind='followup' AND d.message_id=f.id)", u.ID)
 	if v := q(r, "status"); v != "" {
 		wh.Add("f.status=?", v)
 	}
@@ -427,6 +428,7 @@ func (s *Server) followupGet(w http.ResponseWriter, r *http.Request, u *User) er
 	if !u.Is(SA) {
 		wh.Add("(f.created_by=? OR f.assigned_to=?)", u.ID, u.ID)
 	}
+	wh.Add("NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=? AND d.kind='followup' AND d.message_id=f.id)", u.ID)
 	wh.Add("f.id=?", id)
 	followup, err := s.one(r.Context(), `SELECT f.id, f.title, f.body, f.severity, f.status, f.due_date, f.created_at, f.resolved_at,
 		f.created_by, f.assigned_to, f.task_id, f.ticket_id, cb.full_name AS created_by_name, cb.role AS created_by_role,
@@ -448,6 +450,7 @@ func (s *Server) followupGet(w http.ResponseWriter, r *http.Request, u *User) er
 	if err != nil {
 		return err
 	}
+	_, _ = dbExec(r.Context(), s.DB, `UPDATE notifications SET read_at=now() WHERE user_id=?/*$1*/ AND read_at IS NULL AND link LIKE '/followups%'`, u.ID)
 	for _, note := range notes {
 		note["author_role"] = RoleLabels[fmt.Sprint(note["author_role"])]
 	}

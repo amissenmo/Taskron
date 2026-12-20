@@ -1336,6 +1336,19 @@ func (s *Server) dismissUserMessage(w http.ResponseWriter, r *http.Request, u *U
 		if !u.Is(SA) && (orgID != u.OrgID || (!is(fromID, u.ID) && !is(reviewerID, u.ID))) {
 			return ErrForbidden
 		}
+	case "followup":
+		var orgID int64
+		var creatorID, assignedID *int64
+		err := dbQueryRow(ctx, s.DB, `SELECT org_id, created_by, assigned_to FROM followups WHERE id=?/*$1*/`, id).Scan(&orgID, &creatorID, &assignedID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if !u.Is(SA) && (orgID != u.OrgID || (!is(creatorID, u.ID) && !is(assignedID, u.ID))) {
+			return ErrForbidden
+		}
 	default:
 		return ErrNotFound
 	}

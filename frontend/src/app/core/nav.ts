@@ -5,7 +5,7 @@ export interface NavItem {
   link: string;
   perm?: string;
   query?: any;
-  count?: 'inbox' | 'mail' | 'notifications' | 'letters';
+  count?: 'inbox' | 'mail' | 'notifications' | 'letters' | 'followups';
 }
 export interface NavSection { title: string; items: NavItem[]; }
 
@@ -27,7 +27,7 @@ export const MENU: NavSection[] = [
   { title: 'نظارت', items: [
     { label: 'دفتر نامه‌ها', icon: 'file-earmark-text', link: '/letters', perm: 'letters', count: 'letters' },
     { label: 'بررسی سورس‌ها', icon: 'code-square', link: '/reviews', perm: 'code_reviews' },
-    { label: 'اطلاع‌رسانی و پیگیری', icon: 'flag', link: '/followups', perm: 'followups' },
+    { label: 'اطلاع‌رسانی و پیگیری', icon: 'flag', link: '/followups', perm: 'followups', count: 'followups' },
   ] },
   { title: 'مدیریت', items: [
     { label: 'کاربران و نقش‌ها', icon: 'people', link: '/admin/users', perm: 'users' },

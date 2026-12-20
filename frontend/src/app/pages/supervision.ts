@@ -122,7 +122,10 @@ export class Reviews implements OnInit {
     <div class="small text-muted mb-2">{{ x.created_by_name }} ({{ x.created_by_role }}) → {{ x.assigned_name || '—' }} · {{ x.created_at | fa }}@if (x.due_date) { · مهلت {{ x.due_date | fa }}}</div>
     @if (x.body) {<div class="small desc mb-2">{{ x.body }}</div>}
     <div class="small">@if (x.task_key) {<a class="mono ms-2" [routerLink]="['/tasks', x.task_key]" (click)="$event.stopPropagation()">{{ x.task_key }}</a>}@if (x.ticket_id) {<a class="mono" [routerLink]="['/tickets', x.ticket_id]" (click)="$event.stopPropagation()">{{ x.ticket_number }}</a>}</div>
-    <button class="btn btn-sm btn-light mt-2" (click)="$event.stopPropagation(); openNotes(x)"><i class="bi bi-chat-left-text"></i> پیگیری‌ها ({{ x.notes | fa }})</button>
+    <div class="d-flex align-items-center justify-content-between mt-2 gap-2">
+      <button class="btn btn-sm btn-light" (click)="$event.stopPropagation(); openNotes(x)"><i class="bi bi-chat-left-text"></i> پیگیری‌ها ({{ x.notes | fa }})</button>
+      <button class="btn btn-sm btn-outline-danger" type="button" title="حذف پیگیری از نمای من" aria-label="حذف پیگیری از نمای من" (click)="$event.stopPropagation(); dismissMessage('followup', x.id)"><i class="bi bi-trash"></i></button>
+    </div>
   </div></div></div>}
   @empty {<div class="col-12"><div class="card card-body text-muted text-center">موردی نیست.</div></div>}
 </div>
@@ -237,8 +240,8 @@ export class Followups implements OnInit {
   dismissMessage(kind: string, id: number) {
     this.api.delete(`my-messages/${kind}/${id}`).subscribe({
       next: () => {
-        this.toast.ok('پیام فقط از نمای شما حذف شد.');
-        this.loadNotes(this.notesFor.id);
+        this.toast.ok(kind === 'followup' ? 'پیگیری فقط از نمای شما حذف شد.' : 'پیام فقط از نمای شما حذف شد.');
+        if (this.notesFor?.id) this.loadNotes(this.notesFor.id);
         this.load(this.data()?.page || 1);
       },
       error: e => this.toast.error(e),

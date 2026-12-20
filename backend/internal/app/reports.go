@@ -612,6 +612,8 @@ func (s *Server) counters(w http.ResponseWriter, r *http.Request, u *User) error
 			AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='mail' AND d.message_id=m.id)) AS mail,
 		(SELECT count(*) FROM notifications n WHERE n.user_id=?/*$1*/ AND n.read_at IS NULL AND n.link LIKE '/letters%'
 			AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='notification' AND d.message_id=n.id)) AS letters,
+		(SELECT count(*) FROM notifications n WHERE n.user_id=?/*$1*/ AND n.read_at IS NULL AND n.link LIKE '/followups%'
+			AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='notification' AND d.message_id=n.id)) AS followups,
 		(SELECT count(*) FROM tasks WHERE (current_holder_id=?/*$1*/ OR assignee_id=?/*$1*/) AND status NOT IN ('done','rejected')) AS inbox`, u.ID)
 	if err != nil {
 		return err
