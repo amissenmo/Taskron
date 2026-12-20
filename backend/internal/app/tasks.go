@@ -38,10 +38,10 @@ const taskCols = `t.id, t.key, t.title, t.type, t.category, t.status, t.priority
 	CASE WHEN t.assignee_id IS NULL AND pa.full_name IS NOT NULL THEN pa.full_name ELSE h.full_name END AS holder,
 	COALESCE(t.current_unit_id, a.unit_id, pt.current_unit_id, pa.unit_id) AS current_unit_id,
 	COALESCE(un.name, aun.name, pun.name, paun.name) AS unit,
-	t.due_date, t.estimate_hours AS estimate_hours, t.spent_hours AS spent_hours,
+	COALESCE(t.due_date, pt.due_date) AS due_date, t.estimate_hours AS estimate_hours, t.spent_hours AS spent_hours,
 	t.rating, t.rated_by, t.created_at, t.updated_at, t.completed_at, t.ticket_id,
-	(t.due_date < CURRENT_DATE AND t.status NOT IN ('done','rejected')) AS is_overdue,
-	GREATEST(DATEDIFF(CURRENT_DATE, t.due_date), 0) AS overdue_days,
+	(COALESCE(t.due_date, pt.due_date) < CURRENT_DATE AND t.status NOT IN ('done','rejected')) AS is_overdue,
+	GREATEST(DATEDIFF(CURRENT_DATE, COALESCE(t.due_date, pt.due_date)), 0) AS overdue_days,
 	(SELECT count(*) FROM tasks s WHERE s.parent_id=t.id) AS subtask_count,
 	(SELECT count(*) FROM tasks s WHERE s.parent_id=t.id AND s.status='done') AS subtask_done,
 	(SELECT count(*) FROM task_attachments a WHERE a.task_id=t.id) AS attach_count`
