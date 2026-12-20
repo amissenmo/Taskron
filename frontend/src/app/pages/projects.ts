@@ -85,7 +85,11 @@ export class Projects implements OnInit {
       error: e => { this.errors = e.error?.errors; this.err = e.error?.detail || 'ذخیره انجام نشد.'; } });
   }
   remove(p: any) {
-    if (!confirm(`پروژه «${p.name}» حذف شود؟`)) return;
+    const typed = prompt(`برای تأیید حذف پروژه، نام «${p.name}» را دقیقاً وارد کنید:`);
+    if (typed === null || typed.trim() !== String(p.name).trim()) {
+      if (typed !== null) this.toast.show('نام واردشده مطابقت ندارد؛ حذف لغو شد.', 'warning');
+      return;
+    }
     this.api.delete(`projects/${p.id}`).subscribe({
       next: () => { this.toast.ok('پروژه حذف شد.'); this.load(); },
       error: e => this.toast.error(e),

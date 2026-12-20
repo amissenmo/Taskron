@@ -59,7 +59,11 @@ export class Orgs implements OnInit {
     });
   }
   remove(o: any) {
-    if (!confirm(`سازمان «${o.name}» حذف شود؟ این کار برگشت‌پذیر نیست.`)) return;
+    const typed = prompt(`این حذف برگشت‌پذیر نیست. برای تأیید حذف سازمان، نام «${o.name}» را دقیقاً وارد کنید:`);
+    if (typed === null || typed.trim() !== String(o.name).trim()) {
+      if (typed !== null) this.toast.show('نام واردشده مطابقت ندارد؛ حذف لغو شد.', 'warning');
+      return;
+    }
     this.api.delete(`orgs/${o.id}`).subscribe({
       next: (r: any) => { this.toast.ok(r?.detail || 'سازمان حذف شد.'); this.load(); },
       error: e => this.toast.error(e.error?.errors?.id?.[0] || e.error?.detail || 'حذف سازمان انجام نشد.'),
@@ -239,7 +243,11 @@ export class Users implements OnInit {
     });
   }
   removeUser(u: any) {
-    if (!confirm(`کاربر «${u.name}» حذف شود؟ این عمل قابل بازگشت نیست.`)) return;
+    const typed = prompt(`این عمل قابل بازگشت نیست. برای تأیید حذف کاربر، نام «${u.name}» را دقیقاً وارد کنید:`);
+    if (typed === null || typed.trim() !== String(u.name).trim()) {
+      if (typed !== null) this.toast.show('نام واردشده مطابقت ندارد؛ حذف لغو شد.', 'warning');
+      return;
+    }
     this.api.delete(`users/${u.id}`).subscribe({
       next: (r: any) => { this.toast.ok(r.detail || 'کاربر حذف شد.'); this.load(this.data()?.page || 1); },
       error: e => this.toast.error(e),
