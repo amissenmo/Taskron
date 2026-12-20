@@ -61,6 +61,8 @@ func (s *Server) purgeTask(w http.ResponseWriter, r *http.Request, u *User, t *t
 	if _, err := dbExec(ctx, s.DB, `DELETE FROM tasks WHERE id=?/*$1*/`, t.ID); err != nil {
 		return err
 	}
+	// Clean up notifications pointing to this deleted task or its subtasks.
+	dbExec(ctx, s.DB, `DELETE FROM notifications WHERE link=?/*$1*/ OR link LIKE ?/*$2*/`, "/tasks/"+t.Key, "/tasks/"+t.Key+"-%")
 
 	// The rows are gone; now remove the bytes. A failure here leaves an orphan file
 	// but never breaks the request, so report how many were actually cleaned.

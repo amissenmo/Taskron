@@ -208,6 +208,8 @@ func (s *Server) projectDelete(w http.ResponseWriter, r *http.Request, u *User) 
 	if _, err := dbExec(r.Context(), s.DB, `DELETE FROM projects WHERE id=?/*$1*/`, id); err != nil {
 		return err
 	}
+	// Clean up notifications pointing to this deleted project.
+	dbExec(r.Context(), s.DB, `DELETE FROM notifications WHERE link=?/*$1*/ OR link LIKE ?/*$2*/`, fmt.Sprintf("/projects/%d", id), fmt.Sprintf("/projects/%d/%%", id))
 	s.audit(r, u, "project", "حذف پروژه", "project", fmt.Sprint(proj["key"]), fmt.Sprint(proj["name"]))
 	w.WriteHeader(204)
 	return nil

@@ -1482,6 +1482,8 @@ func (s *Server) taskDelete(w http.ResponseWriter, r *http.Request, u *User) err
 	if _, err := dbExec(r.Context(), s.DB, `DELETE FROM tasks WHERE id=?/*$1*/`, t.ID); err != nil {
 		return err
 	}
+	// Clean up notifications pointing to this deleted task.
+	dbExec(r.Context(), s.DB, `DELETE FROM notifications WHERE link=?/*$1*/ OR link LIKE ?/*$2*/`, "/tasks/"+t.Key, "/tasks/"+t.Key+"-%")
 	s.audit(r, u, "task", "حذف تسک", "task", t.Key, t.Title)
 	w.WriteHeader(204)
 	return nil
