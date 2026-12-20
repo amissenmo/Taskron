@@ -391,7 +391,7 @@ export class Audit implements OnInit {
       <div class="col-lg-3"><label class="form-label small">مدل فعلی</label><input class="form-control form-control-sm mono" dir="ltr" [value]="llm()?.model || ''" readonly></div>
       <div class="col-lg-2 d-flex gap-2 flex-wrap">
         <button class="btn btn-sm btn-outline-primary" (click)="changeModel()" [disabled]="llmBusy()"><i class="bi bi-arrow-repeat ms-1"></i>تغییر مدل</button>
-        <button class="btn btn-sm btn-outline-danger" (click)="clearKey()" [disabled]="llmBusy()"><i class="bi bi-key-x ms-1"></i>برداشتن کلید</button>
+        <button class="btn btn-sm btn-outline-danger" (click)="clearKey()" [disabled]="llmBusy() || !llm()?.has_key"><i class="bi bi-key-x ms-1"></i>برداشتن کلید</button>
       </div>
     </div>
     @if (modelPicker()) {
@@ -841,13 +841,18 @@ export class Notifications implements OnInit {
     <li class="list-group-item d-flex justify-content-between align-items-center gap-3 py-2 px-3"><span class="text-muted">ایمیل</span><span class="mono" dir="ltr">{{ u?.email || '—' }}</span></li>
   </ul></div></div></div>
   <div class="col-lg-5"><div class="card"><div class="card-header">تغییر رمز عبور</div><div class="card-body">
-    <label class="form-label">رمز فعلی</label><input type="password" class="form-control mb-1" [(ngModel)]="p.old_password"><app-ferr [errors]="errors" name="old_password" />
-    <label class="form-label mt-2">رمز جدید</label><input type="password" class="form-control mb-1" [(ngModel)]="p.new_password1"><app-ferr [errors]="errors" name="new_password1" />
-    <label class="form-label mt-2">تکرار رمز جدید</label><input type="password" class="form-control mb-1" [(ngModel)]="p.new_password2"><app-ferr [errors]="errors" name="new_password2" />
-    <button class="btn btn-primary mt-3" (click)="save()">تغییر رمز</button></div></div></div></div>`,
+    <label class="form-label">رمز فعلی</label><input type="password" class="form-control mb-1" autocomplete="current-password" [(ngModel)]="p.old_password"><app-ferr [errors]="errors" name="old_password" />
+    <label class="form-label mt-2">رمز جدید</label><input type="password" class="form-control mb-1" autocomplete="new-password" [(ngModel)]="p.new_password1"><app-ferr [errors]="errors" name="new_password1" />
+    <div class="small mt-1" [class.text-success]="(p.new_password1 || '').length >= 8" [class.text-muted]="(p.new_password1 || '').length < 8">
+      <i class="bi" [class.bi-check-circle-fill]="(p.new_password1 || '').length >= 8" [class.bi-circle]="(p.new_password1 || '').length < 8"></i> حداقل ۸ کاراکتر
+    </div>
+    <label class="form-label mt-2">تکرار رمز جدید</label><input type="password" class="form-control mb-1" autocomplete="new-password" [(ngModel)]="p.new_password2"><app-ferr [errors]="errors" name="new_password2" />
+    @if (p.new_password2 && p.new_password1 !== p.new_password2) {<div class="small text-danger mt-1">رمز جدید و تکرار آن یکسان نیستند.</div>}
+    <button class="btn btn-primary mt-3" [disabled]="!canSave()" (click)="save()">تغییر رمز</button></div></div></div></div>`,
 })
 export class Profile {
   private api = inject(ApiService); private toast = inject(ToastService);
   u = inject(AuthService).user(); p: any = { old_password: '', new_password1: '', new_password2: '' }; errors: any = null;
+  canSave() { return !!(this.p.old_password && (this.p.new_password1 || '').length >= 8 && this.p.new_password1 === this.p.new_password2); }
   save() { this.api.post('auth/password', this.p).subscribe({ next: (r: any) => { this.toast.ok(r.detail); this.p = {}; this.errors = null; }, error: e => { this.errors = e.error?.errors; this.toast.error(e); } }); }
 }

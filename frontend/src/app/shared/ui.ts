@@ -15,12 +15,13 @@ export class Due { @Input() t: any; }
 
 @Component({
   selector: 'app-excel',
-  template: `<button type="button" class="btn btn-excel btn-sm" [disabled]="busy" (click)="go()">
+  template: `<button type="button" class="btn btn-excel btn-sm" [disabled]="busy || disabled" [attr.title]="disabled ? 'داده‌ای برای خروجی وجود ندارد' : 'خروجی اکسل'" (click)="go()">
     @if (busy) {<span class="spinner-border spinner-border-sm ms-1"></span>} @else {<i class="bi bi-file-earmark-excel ms-1"></i>} خروجی اکسل</button>`,
 })
 export class ExcelButton {
   @Input({ required: true }) path!: string;
   @Input() params: Params = {};
+  @Input() disabled = false;
   busy = false;
   private api = inject(ApiService); private toast = inject(ToastService);
   async go() {
