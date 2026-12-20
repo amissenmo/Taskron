@@ -247,6 +247,37 @@ func (s *Server) taskGet(w http.ResponseWriter, r *http.Request, u *User) error 
 	labelTask(m)
 	if t.ParentID != nil {
 		m["parent"], _ = s.one(ctx, `SELECT id, key, title, status FROM tasks WHERE id=?/*$1*/`, *t.ParentID)
+		if m["assignee"] == nil || fmt.Sprint(m["assignee"]) == "" {
+			if pInfo, err := s.one(ctx, `SELECT a.full_name AS assignee, h.full_name AS holder, COALESCE(un.name, aun.name) AS unit
+				FROM tasks pt
+				LEFT JOIN users a ON a.id=pt.assignee_id
+				LEFT JOIN users h ON h.id=pt.current_holder_id
+				LEFT JOIN units un ON un.id=pt.unit_id
+				LEFT JOIN units aun ON aun.id=a.unit_id
+				WHERE pt.id=?/*$1*/`, *t.ParentID); err == nil {
+				if pInfo["assignee"] != nil && fmt.Sprint(pInfo["assignee"]) != "" {
+					m["assignee"] = pInfo["assignee"]
+					m["holder"] = pInfo["assignee"]
+				} else if pInfo["holder"] != nil && fmt.Sprint(pInfo["holder"]) != "" {
+					m["holder"] = pInfo["holder"]
+				}
+				if (m["unit"] == nil || fmt.Sprint(m["unit"]) == "") && pInfo["unit"] != nil {
+					m["unit"] = pInfo["unit"]
+				}
+			}
+		}
+	}
+	if m["unit"] == nil || fmt.Sprint(m["unit"]) == "" {
+		uid := t.AssigneeID
+		if uid == nil {
+			uid = t.HolderID
+		}
+		if uid != nil {
+			var uName string
+			if dbQueryRow(ctx, s.DB, `SELECT un.name FROM users u JOIN units un ON un.id=u.unit_id WHERE u.id=?/*$1*/`, *uid).Scan(&uName) == nil && uName != "" {
+				m["unit"] = uName
+			}
+		}
 	}
 	subs, err := s.list(ctx, "SELECT "+taskCols+", t.description, t.sub_description, t.resolution "+taskJoins+" WHERE t.parent_id=?/*$1*/ ORDER BY t.id", t.ID)
 	if err != nil {
@@ -254,6 +285,13 @@ func (s *Server) taskGet(w http.ResponseWriter, r *http.Request, u *User) error 
 	}
 	for _, x := range subs {
 		labelTask(x)
+		if (x["assignee"] == nil || fmt.Sprint(x["assignee"]) == "") && m["assignee"] != nil && fmt.Sprint(m["assignee"]) != "" {
+			x["assignee"] = m["assignee"]
+			x["holder"] = m["assignee"]
+		}
+		if (x["unit"] == nil || fmt.Sprint(x["unit"]) == "") && m["unit"] != nil && fmt.Sprint(m["unit"]) != "" {
+			x["unit"] = m["unit"]
+		}
 	}
 	attachments, _ := s.list(ctx, `SELECT a.id, a.filename, a.content_type, a.size_bytes, a.kind, a.note, a.created_at,
 		us.full_name AS uploader, (a.uploader_id = ?/*$2*/) AS is_owner
