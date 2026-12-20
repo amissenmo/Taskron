@@ -33,12 +33,12 @@ export const MENU: NavSection[] = [
     { label: 'کاربران و نقش‌ها', icon: 'people', link: '/admin/users', perm: 'users' },
     { label: 'واحدها و ظرفیت', icon: 'building', link: '/admin/units', perm: 'units' },
   ] },
-  { title: 'گزارش ها', items: [
+  { title: 'گزارش‌ها', items: [
     { label: 'گزارش عملکرد و روندها', icon: 'bar-chart-line', link: '/reports', perm: 'reports' },
     { label: 'گزارش امتیازها و عملکرد', icon: 'award', link: '/points', perm: 'my_score' },
     { label: 'گزارش رضایت مشتریان', icon: 'emoji-smile', link: '/satisfaction', perm: 'satisfaction' },
-    { label: 'گزارش واریزیها', icon: 'cash-coin', link: '/payments', perm: 'payments' },
-    { label: 'گزارش فعالیتها (لاگ ممیزی)', icon: 'shield-check', link: '/admin/audit', perm: 'audit' },
+    { label: 'گزارش واریزی‌ها', icon: 'cash-coin', link: '/payments', perm: 'payments' },
+    { label: 'گزارش فعالیت‌ها (لاگ ممیزی)', icon: 'shield-check', link: '/admin/audit', perm: 'audit' },
   ] },
   { title: 'پلتفرم', items: [
     { label: 'سازمان‌ها', icon: 'buildings', link: '/admin/orgs', perm: 'orgs' },

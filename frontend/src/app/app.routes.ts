@@ -50,7 +50,8 @@ export const routes: Routes = [
       { path: 'admin/agent', loadComponent: () => import('./pages/admin').then(m => m.AgentConsole), title: 'کنسول ایجنت', ...page('agent_console') },
       { path: 'notifications', loadComponent: () => import('./pages/admin').then(m => m.Notifications), title: 'اعلان‌ها' },
       { path: 'profile', loadComponent: () => import('./pages/admin').then(m => m.Profile), title: 'پروفایل' },
+      { path: '**', loadComponent: () => import('./pages/not-found').then(m => m.NotFound), title: 'صفحه پیدا نشد' },
     ],
   },
-  { path: '**', redirectTo: '' },
+  { path: '**', redirectTo: 'login' },
 ];

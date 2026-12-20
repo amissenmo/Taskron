@@ -1020,13 +1020,6 @@ func (s *Server) taskStatus(w http.ResponseWriter, r *http.Request, u *User) err
 	if !okMove {
 		return Err(403, "شما اجازه این تغییر وضعیت را ندارید.")
 	}
-	if in.Status == "done" && !u.IsManager() {
-		var open int
-		dbQueryRow(ctx, s.DB, `SELECT count(*) FROM tasks WHERE parent_id=?/*$1*/ AND status NOT IN ('done','rejected')`, t.ID).Scan(&open)
-		if open > 0 {
-			return Bad(fmt.Sprintf("این تسک %d زیرتسک باز دارد؛ ابتدا آن‌ها را ببندید.", open))
-		}
-	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -1037,6 +1030,33 @@ func (s *Server) taskStatus(w http.ResponseWriter, r *http.Request, u *User) err
 		resolution = CASE WHEN ?/*$3*/<>'' THEN ?/*$3*/ ELSE resolution END WHERE id=?/*$1*/`, t.ID, in.Status, strings.TrimSpace(in.Resolution))
 	if err != nil {
 		return err
+	}
+	if in.Status == "done" {
+		// L1: automatically mark open subtasks as done when the parent task is completed.
+		subRows, err := dbQuery(ctx, tx, `SELECT id, status FROM tasks WHERE parent_id=?/*$1*/ AND status NOT IN ('done','rejected')`, t.ID)
+		if err != nil {
+			return err
+		}
+		type openSub struct {
+			id     int64
+			status string
+		}
+		var openSubs []openSub
+		for subRows.Next() {
+			var os openSub
+			if err := subRows.Scan(&os.id, &os.status); err == nil {
+				openSubs = append(openSubs, os)
+			}
+		}
+		subRows.Close()
+		if len(openSubs) > 0 {
+			if _, err := dbExec(ctx, tx, `UPDATE tasks SET status='done', updated_at=now(), completed_at=COALESCE(completed_at, now()) WHERE parent_id=?/*$1*/ AND status NOT IN ('done','rejected')`, t.ID); err != nil {
+				return err
+			}
+			for _, os := range openSubs {
+				dbExec(ctx, tx, `INSERT INTO task_history(task_id, user_id, field, old_value, new_value) VALUES (?/*$1*/,?/*$2*/,'وضعیت',?/*$3*/,?/*$4*/)`, os.id, u.ID, TaskStatusLabels[os.status], TaskStatusLabels["done"])
+			}
+		}
 	}
 	if len(in.Order) > 0 && u.IsManager() && t.ProjectID != nil {
 		for i, k := range in.Order {

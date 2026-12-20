@@ -523,3 +523,9 @@ html[data-theme="dark"] :focus-visible {
   outline: 2px solid #60a5fa !important;
   outline-offset: 2px !important;
 }
+
+/* ---------- UI Polish: KPI elevation, tabular figures ---------- */
+a.kpi{transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+a.kpi:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(15,42,74,.1);border-color:#c7d7f0;text-decoration:none}
+.kpi .v,.pts,.table td{font-variant-numeric:tabular-nums}
+.card-header{font-weight:700}

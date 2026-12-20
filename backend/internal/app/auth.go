@@ -296,6 +296,9 @@ func (s *Server) meta(w http.ResponseWriter, r *http.Request, u *User) error {
 
 // ---------- audit & notifications ----------
 func (s *Server) audit(r *http.Request, u *User, category, action, entity, entityID, detail string) {
+	if flag, ok := r.Context().Value(auditedKey).(*bool); ok && flag != nil {
+		*flag = true
+	}
 	var uid, org any
 	uname, role := "", ""
 	if u != nil {
@@ -346,7 +349,13 @@ func (s *Server) notify(ctx context.Context, userID int64, text, link string) {
 	if userID == 0 {
 		return
 	}
-	dbExec(context.WithoutCancel(ctx), s.DB, `INSERT INTO notifications(user_id, text, link) VALUES (?/*$1*/,?/*$2*/,?/*$3*/)`, userID, truncate(text, 250), link)
+	t := truncate(text, 250)
+	var exists int
+	bg := context.WithoutCancel(ctx)
+	if dbQueryRow(bg, s.DB, `SELECT count(*) FROM notifications WHERE user_id=?/*$1*/ AND text=?/*$2*/ AND link=?/*$3*/ AND is_read=0 AND created_at > DATE_SUB(now(), INTERVAL 60 SECOND)`, userID, t, link).Scan(&exists) == nil && exists > 0 {
+		return
+	}
+	dbExec(bg, s.DB, `INSERT INTO notifications(user_id, text, link) VALUES (?/*$1*/,?/*$2*/,?/*$3*/)`, userID, t, link)
 }
 
 // notifyAll creates an in-app notification for every active user. Users listed

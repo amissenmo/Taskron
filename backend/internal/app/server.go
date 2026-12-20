@@ -142,7 +142,10 @@ type HandlerFunc func(w http.ResponseWriter, r *http.Request, u *User) error
 
 type ctxKey int
 
-const userKey ctxKey = 1
+const (
+	userKey    ctxKey = 1
+	auditedKey ctxKey = 2
+)
 
 func NewServer(cfg Config, db *sql.DB) *Server {
 	s := &Server{Cfg: cfg, DB: db, http: &http.Client{Timeout: 40 * time.Second},
@@ -183,13 +186,14 @@ func (s *Server) route(method, path, group, title string, roles []string, h Hand
 			writeErr(w, ErrForbidden)
 			return
 		}
-		r = r.WithContext(context.WithValue(r.Context(), userKey, u))
+		audited := false
+		r = r.WithContext(context.WithValue(context.WithValue(r.Context(), userKey, u), auditedKey, &audited))
 		rec := &statusRecorder{ResponseWriter: w, status: 200}
 		err = h(rec, r, u)
 		if err != nil {
 			writeErr(rec, err)
 		}
-		if method != http.MethodGet && rec.status < 400 {
+		if method != http.MethodGet && rec.status < 400 && !audited {
 			s.auditReq(r, u, group, title, rec.status)
 		}
 	}))
@@ -235,10 +239,16 @@ func securityHeaders(next http.Handler) http.Handler {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
+		h.Set("X-XSS-Protection", "1; mode=block")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-		h.Set("X-XSS-Protection", "1; mode=block")
 		h.Set("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'self'; object-src 'none'")
+		// Redirect www.taskron.ir to canonical taskron.ir without affecting localhost/subdomains.
+		if strings.EqualFold(r.Host, "www.taskron.ir") {
+			target := "https://taskron.ir" + r.URL.RequestURI()
+			http.Redirect(w, r, target, http.StatusMovedPermanently)
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -286,6 +296,14 @@ func (s *Server) mountStatic(r chi.Router) {
 }
 
 func clientIP(r *http.Request) string {
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		if first := strings.TrimSpace(strings.Split(xff, ",")[0]); first != "" {
+			return first
+		}
+	}
+	if xrip := strings.TrimSpace(r.Header.Get("X-Real-IP")); xrip != "" {
+		return xrip
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
