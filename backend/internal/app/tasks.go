@@ -103,7 +103,7 @@ func (s *Server) taskFilters(r *http.Request, u *User) (*Where, H) {
 	// A super admin may open any employee's inbox from Users & Roles. It
 	// replaces the "mine" filter so the admin's own inbox is not intersected.
 	if v := qInt(r, "inbox_for", 0); v > 0 && u.Is(SA) {
-		wh.Add("(t.current_holder_id=? OR t.assignee_id=?) AND t.status NOT IN ('done','rejected')", int64(v), int64(v))
+		wh.Add("(t.current_holder_id=? OR t.assignee_id=? OR (t.parent_id IS NOT NULL AND t.assignee_id IS NULL AND t.current_holder_id IS NULL AND t.parent_id IN (SELECT id FROM tasks WHERE current_holder_id=? OR assignee_id=?))) AND t.status NOT IN ('done','rejected')", int64(v), int64(v), int64(v), int64(v))
 		applied["کارتابل"] = v
 	} else {
 		switch q(r, "mine") {
@@ -113,7 +113,7 @@ func (s *Server) taskFilters(r *http.Request, u *User) (*Where, H) {
 		case "created":
 			wh.Add("t.creator_id=?", u.ID)
 		case "inbox":
-			wh.Add("(t.current_holder_id=? OR t.assignee_id=?) AND t.status NOT IN ('done','rejected')", u.ID, u.ID)
+			wh.Add("(t.current_holder_id=? OR t.assignee_id=? OR (t.parent_id IS NOT NULL AND t.assignee_id IS NULL AND t.current_holder_id IS NULL AND t.parent_id IN (SELECT id FROM tasks WHERE current_holder_id=? OR assignee_id=?))) AND t.status NOT IN ('done','rejected')", u.ID, u.ID, u.ID, u.ID)
 		}
 	}
 	for _, d := range []struct{ key, cond, label string }{{"due_from", "t.due_date >= ?", "ددلاین از"}, {"due_to", "t.due_date <= ?", "ددلاین تا"},
