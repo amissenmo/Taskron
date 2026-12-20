@@ -4,6 +4,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { forkJoin } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { AutoRefreshService } from '../core/auto-refresh.service';
@@ -798,9 +799,19 @@ export class AgentPage {}
 // ---------------------------------------------------------------- notifications & profile
 @Component({
   selector: 'app-notifications', imports: [RouterLink, Pager, FaPipe],
-  template: `<div class="page-head"><div><h1>اعلان‌ها</h1><div class="sub">{{ (data()?.unread ?? 0) | fa }} خوانده‌نشده</div></div><button class="btn btn-sm btn-outline-primary" (click)="readAll()">علامت همه به‌عنوان خوانده‌شده</button></div>
-<div class="card"><div class="list-group list-group-flush">@for (n of data()?.results; track n.id) {
+  template: `<div class="page-head"><div><h1>اعلان‌ها</h1><div class="sub">{{ (data()?.unread ?? 0) | fa }} خوانده‌نشده</div></div>
+  <div class="d-flex gap-2 flex-wrap">
+    @if (selected.size > 0) {<button class="btn btn-sm btn-danger" [disabled]="deleting" (click)="deleteSelected()"><i class="bi bi-trash ms-1"></i>حذف انتخاب‌شده‌ها ({{ selected.size | fa }})</button>}
+    <button class="btn btn-sm btn-outline-primary" (click)="readAll()">علامت همه به‌عنوان خوانده‌شده</button>
+  </div></div>
+<div class="card">
+  @if ((data()?.results || []).length > 0) {<div class="card-header d-flex align-items-center gap-2 py-2">
+    <input type="checkbox" class="form-check-input m-0" [checked]="allSelected()" (change)="toggleAll()" id="notif-select-all" aria-label="انتخاب همه اعلان‌ها">
+    <label for="notif-select-all" class="small mb-0" style="cursor:pointer">انتخاب همه</label>
+  </div>}
+  <div class="list-group list-group-flush">@for (n of data()?.results; track n.id) {
   <div class="list-group-item d-flex align-items-center gap-2" [class.fw-bold]="!n.read_at">
+    <input type="checkbox" class="form-check-input m-0 flex-shrink-0" [checked]="selected.has(n.id)" (change)="toggle(n.id)" [attr.aria-label]="'انتخاب اعلان: ' + n.text">
     <a class="list-group-item-action d-flex justify-content-between flex-grow-1" [routerLink]="n.link || null" (click)="read(n)"><span>{{ n.text }}</span><small class="text-muted text-nowrap me-3">{{ n.created_at | fa }}</small></a>
     <button class="btn btn-sm btn-outline-danger" type="button" title="حذف از نمای من" aria-label="حذف اعلان از نمای من" (click)="dismiss(n.id)"><i class="bi bi-trash"></i></button>
   </div>}
@@ -809,9 +820,43 @@ export class AgentPage {}
 })
 export class Notifications implements OnInit {
   private api = inject(ApiService); private router = inject(Router); private toast = inject(ToastService); data = signal<any>(null);
-  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => this.load(this.data()?.page || 1));
+  selected = new Set<number>(); deleting = false;
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => { if (!this.deleting) this.load(this.data()?.page || 1); });
   ngOnInit() { this.load(1); }
-  load(p: number) { this.api.get('notifications', { page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
+  load(p: number) {
+    this.api.get('notifications', { page: p }).subscribe({
+      next: r => {
+        this.data.set(r);
+        const ids = new Set((r?.results || []).map((x: any) => x.id));
+        for (const id of Array.from(this.selected)) { if (!ids.has(id)) this.selected.delete(id); }
+      },
+      error: e => this.toast.error(e),
+    });
+  }
+  allSelected() {
+    const list = this.data()?.results || [];
+    return list.length > 0 && list.every((n: any) => this.selected.has(n.id));
+  }
+  toggle(id: number) { if (this.selected.has(id)) this.selected.delete(id); else this.selected.add(id); }
+  toggleAll() {
+    const list = this.data()?.results || [];
+    if (this.allSelected()) { this.selected.clear(); } else { for (const n of list) this.selected.add(n.id); }
+  }
+  deleteSelected() {
+    const ids = Array.from(this.selected);
+    if (!ids.length) return;
+    if (!confirm(`آیا از حذف ${ids.length} اعلان انتخاب‌شده مطمئن هستید؟`)) return;
+    this.deleting = true;
+    forkJoin(ids.map(id => this.api.delete(`my-messages/notification/${id}`))).subscribe({
+      next: () => {
+        this.deleting = false;
+        this.selected.clear();
+        this.toast.ok(`${ids.length} اعلان حذف شد.`);
+        this.load(this.data()?.page || 1);
+      },
+      error: e => { this.deleting = false; this.toast.error(e); this.load(this.data()?.page || 1); },
+    });
+  }
   read(n: any) {
     if (!n.read_at) {
       const now = new Date().toISOString();
