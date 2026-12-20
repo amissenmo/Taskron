@@ -31,8 +31,13 @@ func taskScope(wh *Where, u *User, alias string) {
 
 const taskCols = `t.id, t.key, t.title, t.type, t.category, t.status, t.priority, t.source, t.parent_id, t.org_id,
 	t.project_id, p.key AS project_key, p.name AS project_name,
-	t.assignee_id, a.full_name AS assignee, t.creator_id, c.full_name AS creator, c.role AS creator_role,
-	t.current_holder_id, h.full_name AS holder, t.current_unit_id, un.name AS unit,
+	COALESCE(t.assignee_id, pt.assignee_id) AS assignee_id,
+	COALESCE(a.full_name, pa.full_name) AS assignee,
+	t.creator_id, c.full_name AS creator, c.role AS creator_role,
+	CASE WHEN t.assignee_id IS NULL AND pt.assignee_id IS NOT NULL THEN pt.assignee_id ELSE t.current_holder_id END AS current_holder_id,
+	CASE WHEN t.assignee_id IS NULL AND pa.full_name IS NOT NULL THEN pa.full_name ELSE h.full_name END AS holder,
+	COALESCE(t.current_unit_id, a.unit_id, pt.current_unit_id, pa.unit_id) AS current_unit_id,
+	COALESCE(un.name, aun.name, pun.name, paun.name) AS unit,
 	t.due_date, t.estimate_hours AS estimate_hours, t.spent_hours AS spent_hours,
 	t.rating, t.rated_by, t.created_at, t.updated_at, t.completed_at, t.ticket_id,
 	(t.due_date < CURRENT_DATE AND t.status NOT IN ('done','rejected')) AS is_overdue,
@@ -41,8 +46,16 @@ const taskCols = `t.id, t.key, t.title, t.type, t.category, t.status, t.priority
 	(SELECT count(*) FROM tasks s WHERE s.parent_id=t.id AND s.status='done') AS subtask_done,
 	(SELECT count(*) FROM task_attachments a WHERE a.task_id=t.id) AS attach_count`
 
-const taskJoins = `FROM tasks t LEFT JOIN projects p ON p.id=t.project_id LEFT JOIN users a ON a.id=t.assignee_id
-	LEFT JOIN users c ON c.id=t.creator_id LEFT JOIN users h ON h.id=t.current_holder_id LEFT JOIN units un ON un.id=t.current_unit_id`
+const taskJoins = `FROM tasks t LEFT JOIN projects p ON p.id=t.project_id
+	LEFT JOIN tasks pt ON pt.id=t.parent_id
+	LEFT JOIN users a ON a.id=t.assignee_id
+	LEFT JOIN users pa ON pa.id=pt.assignee_id
+	LEFT JOIN users c ON c.id=t.creator_id
+	LEFT JOIN users h ON h.id=t.current_holder_id
+	LEFT JOIN units un ON un.id=t.current_unit_id
+	LEFT JOIN units aun ON aun.id=a.unit_id
+	LEFT JOIN units pun ON pun.id=pt.current_unit_id
+	LEFT JOIN units paun ON paun.id=pa.unit_id`
 
 func labelTask(m map[string]any) {
 	m["status_label"] = TaskStatusLabels[fmt.Sprint(m["status"])]
