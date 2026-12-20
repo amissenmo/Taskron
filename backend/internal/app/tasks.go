@@ -1057,6 +1057,32 @@ func (s *Server) taskStatus(w http.ResponseWriter, r *http.Request, u *User) err
 				dbExec(ctx, tx, `INSERT INTO task_history(task_id, user_id, field, old_value, new_value) VALUES (?/*$1*/,?/*$2*/,'وضعیت',?/*$3*/,?/*$4*/)`, os.id, u.ID, TaskStatusLabels[os.status], TaskStatusLabels["done"])
 			}
 		}
+	} else if t.Status == "done" && in.Status != "done" && in.Status != "rejected" {
+		// Revert completed subtasks to the new status when a parent task is reopened from done.
+		subRows, err := dbQuery(ctx, tx, `SELECT id, status FROM tasks WHERE parent_id=?/*$1*/ AND status='done'`, t.ID)
+		if err != nil {
+			return err
+		}
+		type doneSub struct {
+			id     int64
+			status string
+		}
+		var doneSubs []doneSub
+		for subRows.Next() {
+			var ds doneSub
+			if err := subRows.Scan(&ds.id, &ds.status); err == nil {
+				doneSubs = append(doneSubs, ds)
+			}
+		}
+		subRows.Close()
+		if len(doneSubs) > 0 {
+			if _, err := dbExec(ctx, tx, `UPDATE tasks SET status=?/*$2*/, updated_at=now(), completed_at=NULL WHERE parent_id=?/*$1*/ AND status='done'`, t.ID, in.Status); err != nil {
+				return err
+			}
+			for _, ds := range doneSubs {
+				dbExec(ctx, tx, `INSERT INTO task_history(task_id, user_id, field, old_value, new_value) VALUES (?/*$1*/,?/*$2*/,'وضعیت',?/*$3*/,?/*$4*/)`, ds.id, u.ID, TaskStatusLabels[ds.status], TaskStatusLabels[in.Status])
+			}
+		}
 	}
 	if len(in.Order) > 0 && u.IsManager() && t.ProjectID != nil {
 		for i, k := range in.Order {
