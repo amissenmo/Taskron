@@ -37,7 +37,7 @@ import { Badge, Due, ExcelButton, FieldError, Loading, Modal, Pager, Stars, Task
   </div>
   @if (more) {<div class="row g-2 align-items-end mt-1">
     <div class="col-lg-3 col-6"><label>پروژه</label><select class="form-select form-select-sm" [(ngModel)]="f.project"><option value="">همه</option>@for (p of projects(); track p.id) {<option [value]="p.id">{{ p.name }}</option>}</select></div>
-    @if (!auth.is('customer')) {<div class="col-lg-3 col-6"><label>مسئول</label><select class="form-select form-select-sm" [(ngModel)]="f.assignee"><option value="">همه</option>@for (p of people(); track p.id) {<option [value]="p.id">{{ p.name }}</option>}</select></div>}
+    @if (auth.can('tasks_manage')) {<div class="col-lg-3 col-6"><label>مسئول</label><select class="form-select form-select-sm" [(ngModel)]="f.assignee"><option value="">همه</option>@for (p of people(); track p.id) {<option [value]="p.id">{{ p.name }}</option>}</select></div>}
     <div class="col-lg-2 col-6"><label>موضوع</label><input class="form-control form-control-sm" [(ngModel)]="f.category" list="cats"><datalist id="cats">@for (c of cats(); track c.name) {<option [value]="c.name"></option>}</datalist></div>
     <div class="col-lg-2 col-6"><label>سطح</label><select class="form-select form-select-sm" [(ngModel)]="f.level"><option value="">همه</option><option value="top">فقط تسک اصلی</option><option value="sub">فقط زیرتسک</option></select></div>
     <div class="col-lg-2 col-6"><label>مرتب‌سازی</label><select class="form-select form-select-sm" [(ngModel)]="f.sort"><option value="">جدیدترین</option><option value="due">ددلاین</option><option value="priority">اولویت</option><option value="updated">آخرین تغییر</option></select></div>
@@ -76,7 +76,7 @@ export class TaskList implements OnInit {
   ngOnInit() {
     this.meta.load();
     this.api.get('projects').subscribe(p => this.projects.set(p));
-    if (!this.auth.is('customer')) this.api.get('people', { role: ['developer', 'support', 'supervisor', 'project_manager'] }).subscribe(p => this.people.set(p));
+    if (this.auth.can('tasks_manage')) this.api.get('people', { role: ['developer', 'support', 'supervisor', 'project_manager'] }).subscribe(p => this.people.set(p));
     this.api.get('tasks/categories').subscribe(c => this.cats.set(c));
     this.route.queryParamMap.subscribe(qp => {
       this.f = {}; this.keys.forEach(k => (this.f[k] = qp.get(k) || ''));
@@ -364,7 +364,7 @@ export class TaskDetail implements OnInit {
     });
   }
   setStatus(s: string) {
-    if (s === 'done' && !this.resolution.trim()) { this.closeStatus = s; this.closeOpen = true; return; }
+    if (s === 'done' && !this.resolution.trim() && !this.auth.can('tasks_manage')) { this.closeStatus = s; this.closeOpen = true; return; }
     this.busy = true;
     this.api.post(`tasks/${this.key}/status`, { status: s, resolution: s === 'done' ? this.resolution : '' }).subscribe({
       next: () => { this.busy = false; this.closeOpen = false; this.editingResolution = false; this.resolution = ''; this.toast.ok('وضعیت به‌روز شد.'); this.load(); },

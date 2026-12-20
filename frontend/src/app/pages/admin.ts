@@ -831,10 +831,15 @@ export class Notifications implements OnInit {
 @Component({
   selector: 'app-profile', imports: [FormsModule, FieldError],
   template: `<div class="page-head"><div><h1>پروفایل</h1></div></div>
-<div class="row g-4"><div class="col-lg-5"><div class="card"><div class="card-body small"><dl class="row mb-0">
-  <dt class="col-4">نام</dt><dd class="col-8">{{ u?.name }}</dd><dt class="col-4">نام کاربری</dt><dd class="col-8 mono">{{ u?.username }}</dd>
-  <dt class="col-4">نقش</dt><dd class="col-8">{{ u?.role_label }}</dd><dt class="col-4">سازمان</dt><dd class="col-8">{{ u?.org || '—' }}</dd>
-  <dt class="col-4">واحد</dt><dd class="col-8">{{ u?.unit || '—' }}</dd><dt class="col-4">ایمیل</dt><dd class="col-8" dir="ltr">{{ u?.email }}</dd></dl></div></div></div>
+<div class="row g-4"><div class="col-lg-5"><div class="card"><div class="card-header">مشخصات حساب</div><div class="card-body p-0">
+  <ul class="list-group list-group-flush small">
+    <li class="list-group-item d-flex justify-content-between align-items-center gap-3 py-2 px-3"><span class="text-muted">نام</span><span class="fw-semibold text-end">{{ u?.name || '—' }}</span></li>
+    <li class="list-group-item d-flex justify-content-between align-items-center gap-3 py-2 px-3"><span class="text-muted">نام کاربری</span><span class="mono" dir="ltr">{{ u?.username || '—' }}</span></li>
+    <li class="list-group-item d-flex justify-content-between align-items-center gap-3 py-2 px-3"><span class="text-muted">نقش</span><span class="text-end">{{ u?.role_label || '—' }}</span></li>
+    <li class="list-group-item d-flex justify-content-between align-items-center gap-3 py-2 px-3"><span class="text-muted">سازمان</span><span class="text-end">{{ u?.org || '—' }}</span></li>
+    <li class="list-group-item d-flex justify-content-between align-items-center gap-3 py-2 px-3"><span class="text-muted">واحد</span><span class="text-end">{{ u?.unit || '—' }}</span></li>
+    <li class="list-group-item d-flex justify-content-between align-items-center gap-3 py-2 px-3"><span class="text-muted">ایمیل</span><span class="mono" dir="ltr">{{ u?.email || '—' }}</span></li>
+  </ul></div></div></div>
   <div class="col-lg-5"><div class="card"><div class="card-header">تغییر رمز عبور</div><div class="card-body">
     <label class="form-label">رمز فعلی</label><input type="password" class="form-control mb-1" [(ngModel)]="p.old_password"><app-ferr [errors]="errors" name="old_password" />
     <label class="form-label mt-2">رمز جدید</label><input type="password" class="form-control mb-1" [(ngModel)]="p.new_password1"><app-ferr [errors]="errors" name="new_password1" />

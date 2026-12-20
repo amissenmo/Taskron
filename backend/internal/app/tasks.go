@@ -539,14 +539,16 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, u *User) err
 		if err != nil {
 			return err
 		}
-		cstatus, cholder := "new", any(nil)
-		if u.IsManager() { // a manager's subtasks land in their own inbox until assigned
+		cstatus, cassignee, cholder := "new", assignee, holder
+		if assignee != nil {
+			cstatus, cassignee, cholder = "todo", assignee, holder
+		} else if u.IsManager() { // fallback only when parent task has no assignee
 			cstatus, cholder = "todo", u.ID
 		}
 		sdesc := subDesc[st]
-		sres, err := dbExec(ctx, tx, `INSERT INTO tasks(org_id, project_id, parent_id, key, title, description, sub_description, type, category, status, priority, source, creator_id, current_holder_id, search_text)
-			VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/,?/*$5*/,?/*$6*/,?/*$7*/,'task',?/*$8*/,?/*$9*/,'medium',?/*$10*/,?/*$11*/,?/*$12*/,?/*$13*/)`,
-			orgID, projectID, id, ckey, truncate(st, 250), "", sdesc, strings.TrimSpace(in.Category), cstatus, source, u.ID, cholder,
+		sres, err := dbExec(ctx, tx, `INSERT INTO tasks(org_id, project_id, parent_id, key, title, description, sub_description, type, category, status, priority, source, creator_id, assignee_id, current_holder_id, search_text)
+			VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/,?/*$5*/,?/*$6*/,?/*$7*/,'task',?/*$8*/,?/*$9*/,'medium',?/*$10*/,?/*$11*/,?/*$12*/,?/*$13*/,?/*$14*/)`,
+			orgID, projectID, id, ckey, truncate(st, 250), "", sdesc, strings.TrimSpace(in.Category), cstatus, source, u.ID, cassignee, cholder,
 			NormalizeFA(ckey+" "+st+" "+sdesc+" "+in.Category))
 		if err != nil {
 			return err
@@ -1018,7 +1020,7 @@ func (s *Server) taskStatus(w http.ResponseWriter, r *http.Request, u *User) err
 	if !okMove {
 		return Err(403, "شما اجازه این تغییر وضعیت را ندارید.")
 	}
-	if in.Status == "done" {
+	if in.Status == "done" && !u.IsManager() {
 		var open int
 		dbQueryRow(ctx, s.DB, `SELECT count(*) FROM tasks WHERE parent_id=?/*$1*/ AND status NOT IN ('done','rejected')`, t.ID).Scan(&open)
 		if open > 0 {
@@ -1375,11 +1377,22 @@ func (s *Server) taskDelete(w http.ResponseWriter, r *http.Request, u *User) err
 	return nil
 }
 
-// task categories in use: feed the category picker so the agent gets consistent topics
+// task categories in use: scoped to the tasks this user is allowed to see
 func (s *Server) taskCategories(w http.ResponseWriter, r *http.Request, u *User) error {
-	items, err := s.list(r.Context(), `SELECT category AS name, count(*) AS n FROM (
-		SELECT category FROM tasks WHERE category<>'' AND (org_id=?/*$1*/ OR ?/*$1*/=0)
-		UNION ALL SELECT category FROM tickets WHERE category<>'' AND (org_id=?/*$1*/ OR ?/*$1*/=0)) x GROUP BY category ORDER BY n DESC LIMIT 60`, u.OrgID)
+	var (
+		items []map[string]any
+		err   error
+	)
+	if u.IsManager() {
+		items, err = s.list(r.Context(), `SELECT category AS name, count(*) AS n FROM (
+			SELECT category FROM tasks WHERE category<>'' AND (org_id=?/*$1*/ OR ?/*$1*/=0)
+			UNION ALL SELECT category FROM tickets WHERE category<>'' AND (org_id=?/*$1*/ OR ?/*$1*/=0)) x GROUP BY category ORDER BY n DESC LIMIT 60`, u.OrgID)
+	} else {
+		wh := &Where{}
+		wh.Add("t.category<>''")
+		taskScope(wh, u, "t.")
+		items, err = s.list(r.Context(), `SELECT t.category AS name, count(*) AS n FROM tasks t WHERE `+wh.SQL()+` GROUP BY t.category ORDER BY n DESC LIMIT 60`, wh.Args...)
+	}
 	if err != nil {
 		return err
 	}
