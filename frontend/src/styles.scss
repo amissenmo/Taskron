@@ -196,10 +196,10 @@ html[data-theme="dark"] .ptab .cnt{background:#24406a;color:#d6e8ff}
 html[data-theme="dark"] .ptab.active{border-color:var(--brand);box-shadow:0 0 0 2px rgba(121,180,255,.2)}
 html[data-theme="dark"] .entry-row{border-bottom-color:var(--line)}
 html[data-theme="dark"] .clickable-block:hover,
-html[data-theme="dark"] .status-row:hover{background:#263449}
+html[data-theme="dark"] .status-row:hover{background:#263449;color:#f8fafc}
 html[data-theme="dark"] .clickable-block:active{background:#2c425f}
 html[data-theme="dark"] .search-pop a{border-bottom-color:var(--line);color:#e6edf6;background:transparent}
-html[data-theme="dark"] .search-pop a:hover{background:#2a3a52}
+html[data-theme="dark"] .search-pop a:hover{background:#2a3a52;color:#fff}
 html[data-theme="dark"] .topbar .kbd{color:#93a5bd;border-color:#3b4b63}
 html[data-theme="dark"] .topbar .search>i{color:#93a5bd}
 html[data-theme="dark"] .crumbs .sep{color:#7d8ea6}
@@ -210,13 +210,13 @@ html[data-theme="dark"] .login-note{color:#a9b8ca}
 html[data-theme="dark"] .agent-card{border-color:#3b4b63}
 html[data-theme="dark"] .stars i{color:#f5b942}
 html[data-theme="dark"] .jgrid .day{color:#e6edf6}
-html[data-theme="dark"] .jgrid .day:hover{background:#2a3a52}
+html[data-theme="dark"] .jgrid .day:hover{background:#2a3a52;color:#fff}
 html[data-theme="dark"] .jgrid .day.sel{background:var(--brand-2);color:#0f1a2b}
 html[data-theme="dark"] .board .col-h .cnt{background:#243248;color:#cbd5e1}
 html[data-theme="dark"] .api-list .sect-h{background:#1a2639;color:#a9b8ca}
 html[data-theme="dark"] .api-row{color:#e6edf6;border-bottom-color:var(--line)}
 html[data-theme="dark"] .api-row:hover,
-html[data-theme="dark"] .api-row.sel{background:#26374f}
+html[data-theme="dark"] .api-row.sel{background:#26374f;color:#fff}
 html[data-theme="dark"] .api-out{background:#0b1220;color:#e2e8f0}
 html[data-theme="dark"] .badge-st{background:#334155;color:#dbe7f6}
 html[data-theme="dark"] .st-new{background:#3d2a63;color:#dcc6ff}
@@ -488,3 +488,28 @@ a.card.kpi:hover .v{color:var(--brand)}
 .clickable-card{cursor:pointer;transition:box-shadow .15s ease,transform .15s ease}
 .clickable-card:hover{box-shadow:0 6px 18px rgba(15,42,74,.12);transform:translateY(-1px)}
 .clickable-card:focus-visible,.clickable-row:focus-visible{outline:2px solid var(--brand-2);outline-offset:2px}
+
+/* Global dark-mode hover readability guard: never allow dark/black text on hover */
+html[data-theme="dark"] a:not(.badge):not(.btn-warning):not(.bg-warning):hover,
+html[data-theme="dark"] .text-dark:not(.badge):not(.bg-warning):not(.bg-warning-subtle):hover,
+html[data-theme="dark"] .link-dark:hover,
+html[data-theme="dark"] .btn-link:hover,
+html[data-theme="dark"] .btn-outline-dark:hover,
+html[data-theme="dark"] .btn-outline-info:hover,
+html[data-theme="dark"] .page-link:hover,
+html[data-theme="dark"] .accordion-button:hover,
+html[data-theme="dark"] .clickable-card:hover,
+html[data-theme="dark"] .kcard:hover,
+html[data-theme="dark"] .ptab:hover,
+html[data-theme="dark"] .chip:hover,
+html[data-theme="dark"] .entry-row:hover,
+html[data-theme="dark"] .list-group-item:hover,
+html[data-theme="dark"] .nav-link:not(.active):hover{color:#f8fafc!important}
+html[data-theme="dark"] .page-link:hover{background:#2a3a52;border-color:#4a5d79}
+html[data-theme="dark"] .accordion-button:hover{background:#263449}
+html[data-theme="dark"] .btn-outline-dark{color:#dbe7f6;border-color:#4a5d79}
+html[data-theme="dark"] .btn-outline-dark:hover{background:#31435c;border-color:#647896}
+html[data-theme="dark"] .btn-outline-info{color:#7dd3fc;border-color:#38bdf8}
+html[data-theme="dark"] .btn-outline-info:hover{background:#12384f;border-color:#7dd3fc}
+html[data-theme="dark"] .clickable-row:hover{background:#2a3a52;color:#f8fafc!important}
+html[data-theme="dark"] .clickable-card:hover{box-shadow:0 6px 18px rgba(0,0,0,.35)}
