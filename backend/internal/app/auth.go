@@ -352,7 +352,7 @@ func (s *Server) notify(ctx context.Context, userID int64, text, link string) {
 	t := truncate(text, 250)
 	var exists int
 	bg := context.WithoutCancel(ctx)
-	if dbQueryRow(bg, s.DB, `SELECT count(*) FROM notifications WHERE user_id=?/*$1*/ AND text=?/*$2*/ AND link=?/*$3*/ AND is_read=0 AND created_at > DATE_SUB(now(), INTERVAL 60 SECOND)`, userID, t, link).Scan(&exists) == nil && exists > 0 {
+	if dbQueryRow(bg, s.DB, `SELECT count(*) FROM notifications WHERE user_id=?/*$1*/ AND text=?/*$2*/ AND link=?/*$3*/ AND read_at IS NULL AND created_at > DATE_SUB(now(), INTERVAL 60 SECOND)`, userID, t, link).Scan(&exists) == nil && exists > 0 {
 		return
 	}
 	dbExec(bg, s.DB, `INSERT INTO notifications(user_id, text, link) VALUES (?/*$1*/,?/*$2*/,?/*$3*/)`, userID, t, link)

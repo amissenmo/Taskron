@@ -591,15 +591,16 @@ func (s *Server) auditLog(w http.ResponseWriter, r *http.Request, u *User) error
 
 // ---------- notifications ----------
 func (s *Server) notifications(w http.ResponseWriter, r *http.Request, u *User) error {
+	liveCond := `AND (n.link NOT LIKE '/tasks/%' OR EXISTS (SELECT 1 FROM tasks t WHERE CONCAT('/tasks/', t.key) = n.link))`
 	res, err := s.page(r, "n.id, n.text, n.link, n.read_at, n.created_at",
-		"FROM notifications n WHERE n.user_id=?/*$1*/ AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='notification' AND d.message_id=n.id)",
+		"FROM notifications n WHERE n.user_id=?/*$1*/ AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='notification' AND d.message_id=n.id) "+liveCond,
 		"n.created_at DESC", []any{u.ID}, 30)
 	if err != nil {
 		return err
 	}
 	var unread int
 	dbQueryRow(r.Context(), s.DB, `SELECT count(*) FROM notifications n WHERE n.user_id=?/*$1*/ AND n.read_at IS NULL
-		AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='notification' AND d.message_id=n.id)`, u.ID).Scan(&unread)
+		AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='notification' AND d.message_id=n.id) `+liveCond, u.ID).Scan(&unread)
 	res["unread"] = unread
 	writeJSON(w, 200, res)
 	return nil
@@ -607,7 +608,8 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request, u *User) 
 
 func (s *Server) counters(w http.ResponseWriter, r *http.Request, u *User) error {
 	c, err := s.one(r.Context(), `SELECT (SELECT count(*) FROM notifications n WHERE n.user_id=?/*$1*/ AND n.read_at IS NULL
-			AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='notification' AND d.message_id=n.id)) AS notifications,
+			AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='notification' AND d.message_id=n.id)
+			AND (n.link NOT LIKE '/tasks/%' OR EXISTS (SELECT 1 FROM tasks t WHERE CONCAT('/tasks/', t.key) = n.link))) AS notifications,
 		(SELECT count(*) FROM mails m WHERE m.to_id=?/*$1*/ AND m.read_at IS NULL AND NOT m.archived_by_recipient
 			AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='mail' AND d.message_id=m.id)) AS mail,
 		(SELECT count(*) FROM notifications n WHERE n.user_id=?/*$1*/ AND n.read_at IS NULL AND n.link LIKE '/letters%'
