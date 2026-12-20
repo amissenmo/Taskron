@@ -75,6 +75,7 @@ func (s *Server) letterGet(w http.ResponseWriter, r *http.Request, u *User) erro
 	m["status_label"] = LetterStatusLabels[fmt.Sprint(m["status"])]
 	m["kind_label"] = LetterKinds[fmt.Sprint(m["kind"])]
 	m["can_review"] = u.Is(SA, OM, SV) && contains([]string{"submitted", "under_review"}, fmt.Sprint(m["status"]))
+	dbExec(r.Context(), s.DB, `UPDATE notifications SET read_at=now() WHERE user_id=?/*$1*/ AND link=?/*$2*/ AND read_at IS NULL`, u.ID, fmt.Sprintf("/letters/%d", id))
 	writeJSON(w, 200, m)
 	return nil
 }
@@ -106,11 +107,11 @@ func (s *Server) letterCreate(w http.ResponseWriter, r *http.Request, u *User) e
 	y, _, _ := ToJalali(time.Now())
 	number := fmt.Sprintf("%d/ن/%05d", y, id)
 	dbExec(ctx, s.DB, `UPDATE letters SET number=?/*$2*/ WHERE id=?/*$1*/`, id, number)
-	// Letters raise the notification bell for every active user (sent and
-	// received); the sender and the chosen reviewer get the deep link.
-	detail := fmt.Sprintf("/letters/%d", id)
-	s.notifyAll(ctx, fmt.Sprintf("نامه جدید %s از %s: %s", number, u.FullName, strings.TrimSpace(in.Title)), "/letters",
-		map[int64]string{u.ID: detail, in.ReviewerID: detail})
+	// Only notify the chosen reviewer (incoming only; never notify the sender).
+	if in.ReviewerID > 0 && in.ReviewerID != u.ID {
+		detail := fmt.Sprintf("/letters/%d", id)
+		s.notify(ctx, in.ReviewerID, fmt.Sprintf("نامه جدید %s از %s: %s", number, u.FullName, strings.TrimSpace(in.Title)), detail)
+	}
 	s.emailLetterDetails(id)
 	writeJSON(w, 201, H{"id": id, "number": number})
 	return nil
@@ -143,8 +144,11 @@ func (s *Server) letterReview(w http.ResponseWriter, r *http.Request, u *User) e
 		`SELECT from_id, number FROM letters WHERE `+where, args...).Scan(&from, &number); err != nil {
 		return ErrNotFound
 	}
-	detail := fmt.Sprintf("/letters/%d", id)
-	s.notifyAll(r.Context(), fmt.Sprintf("نامه %s: %s", number, LetterStatusLabels[in.Status]), "/letters", map[int64]string{from: detail, u.ID: detail})
+	// Only notify the letter's sender about the review result (never the reviewer).
+	if from > 0 && from != u.ID {
+		detail := fmt.Sprintf("/letters/%d", id)
+		s.notify(r.Context(), from, fmt.Sprintf("نامه %s: %s", number, LetterStatusLabels[in.Status]), detail)
+	}
 	writeJSON(w, 200, H{"ok": true})
 	return nil
 }

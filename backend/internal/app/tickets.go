@@ -440,11 +440,11 @@ func (s *Server) mailSend(w http.ResponseWriter, r *http.Request, u *User) error
 	if err != nil {
 		return err
 	}
-	// Every active user sees the bell badge for both sent and received mail;
-	// the sender and the recipient get the deep link to this message.
-	detail := fmt.Sprintf("/mail/%d", id)
-	s.notifyAll(ctx, fmt.Sprintf("نامه جدید از %s به %s: %s", u.FullName, toName, strings.TrimSpace(in.Subject)), "/mail",
-		map[int64]string{in.ToID: detail, u.ID: detail})
+	// Only notify the recipient (incoming only; never notify the sender).
+	if in.ToID > 0 && in.ToID != u.ID {
+		detail := fmt.Sprintf("/mail/%d", id)
+		s.notify(ctx, in.ToID, fmt.Sprintf("نامه جدید از %s: %s", u.FullName, strings.TrimSpace(in.Subject)), detail)
+	}
 	s.emailMailDetails(id)
 	writeJSON(w, 201, H{"id": id})
 	return nil
