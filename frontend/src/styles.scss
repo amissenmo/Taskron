@@ -529,3 +529,11 @@ a.kpi{transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease
 a.kpi:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(15,42,74,.1);border-color:#c7d7f0;text-decoration:none}
 .kpi .v,.pts,.table td{font-variant-numeric:tabular-nums}
 .card-header{font-weight:700}
+
+/* ---------- Skeleton loading (T1) ---------- */
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.skeleton-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px}
+.skeleton-line{height:12px;border-radius:6px;background:linear-gradient(90deg,#eef2f7 25%,#e2e8f0 50%,#eef2f7 75%);background-size:200% 100%;animation:shimmer 1.4s ease-in-out infinite}
+.skeleton-line.w-40{width:40%}.skeleton-line.w-50{width:50%}.skeleton-line.w-60{width:60%}.skeleton-line.w-75{width:75%}.skeleton-line.w-85{width:85%}.skeleton-line.w-100{width:100%}
+html[data-theme="dark"] .skeleton-card{background:#162032;border-color:#263449}
+html[data-theme="dark"] .skeleton-line{background:linear-gradient(90deg,#1e2c42 25%,#283952 50%,#1e2c42 75%);background-size:200% 100%}

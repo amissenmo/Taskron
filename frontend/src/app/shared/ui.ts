@@ -66,7 +66,22 @@ export class FieldError {
 })
 export class Modal { @Input() title = ''; @Input() width = '720px'; @Output() close = new EventEmitter<void>(); }
 
-@Component({ selector: 'app-loading', template: `<div class="text-center text-muted py-5"><span class="spinner-border"></span></div>` })
+@Component({
+  selector: 'app-loading',
+  template: `<div class="skeleton-wrap py-3" aria-busy="true" aria-label="در حال بارگذاری">
+    <div class="skeleton-line w-40 mb-3" style="height:20px"></div>
+    <div class="skeleton-card mb-3">
+      <div class="skeleton-line w-75 mb-2"></div>
+      <div class="skeleton-line w-100 mb-2"></div>
+      <div class="skeleton-line w-60"></div>
+    </div>
+    <div class="skeleton-card">
+      <div class="skeleton-line w-50 mb-2"></div>
+      <div class="skeleton-line w-100 mb-2"></div>
+      <div class="skeleton-line w-85"></div>
+    </div>
+  </div>`,
+})
 export class Loading {}
 
 @Component({
