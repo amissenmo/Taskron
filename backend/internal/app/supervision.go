@@ -166,7 +166,7 @@ func shift(wh *Where, n int) string {
 func (s *Server) reviewList(w http.ResponseWriter, r *http.Request, u *User) error {
 	wh := &Where{}
 	orgScope(wh, u, "c.org_id")
-	if !u.Is(SA) {
+	if !u.Is(SA, OM, PM, SV) {
 		wh.Add("(c.submitter_id=? OR c.reviewer_id=?)", u.ID, u.ID)
 	}
 	if v := q(r, "status"); v != "" {
@@ -215,8 +215,15 @@ func (s *Server) reviewCreate(w http.ResponseWriter, r *http.Request, u *User) e
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	if strings.TrimSpace(in.Title) == "" || strings.TrimSpace(in.RepoURL) == "" {
-		return FieldErr(map[string]string{"title": "عنوان و آدرس مخزن/سورس لازم است.", "repo_url": "آدرس مخزن (Git) را وارد کنید."})
+	errs := map[string]string{}
+	if strings.TrimSpace(in.Title) == "" {
+		errs["title"] = "عنوان بررسی سورس را وارد کنید."
+	}
+	if strings.TrimSpace(in.RepoURL) == "" {
+		errs["repo_url"] = "آدرس مخزن (Git) را وارد کنید."
+	}
+	if len(errs) > 0 {
+		return FieldErr(errs)
 	}
 	ctx := r.Context()
 	var taskID any
