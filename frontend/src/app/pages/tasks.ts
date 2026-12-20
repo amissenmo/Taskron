@@ -268,8 +268,7 @@ export class TaskForm implements OnInit {
     if (this.key && (this.loadingTask || this.taskLoadFailed)) return;
     this.errors = null; this.err = '';
     if (!this.key && !this.parentKey && !Number(this.m.project_id)) {
-      this.errors = { project_id: 'انتخاب پروژه الزامی است.' };
-      this.err = 'ابتدا پروژه را انتخاب کنید.';
+      this.errors = { project_id: ['انتخاب پروژه الزامی است.'] };
       return;
     }
     this.busy = true;

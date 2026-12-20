@@ -46,9 +46,16 @@ export class Pager { @Input() page = 1; @Input() pages = 1; @Input() count = 0; 
 
 @Component({
   selector: 'app-ferr',
-  template: `@for (e of (errors?.[name] || []); track $index) {<div class="text-danger small mt-1">{{ e }}</div>}`,
+  template: `@for (e of list; track $index) {<div class="text-danger small mt-1">{{ e }}</div>}`,
 })
-export class FieldError { @Input() errors: Record<string, string[]> | null = null; @Input({ required: true }) name!: string; }
+export class FieldError {
+  @Input() errors: Record<string, string[] | string> | null = null;
+  @Input({ required: true }) name!: string;
+  get list(): string[] {
+    const v = this.errors?.[this.name];
+    return Array.isArray(v) ? v : v ? [v] : [];
+  }
+}
 
 @Component({
   selector: 'app-modal',
