@@ -62,7 +62,7 @@ import { AuthService } from '../core/auth.service';
 })
 export class Login {
   private auth = inject(AuthService); private route = inject(ActivatedRoute);
-  username = ''; password = ''; remember = true; show = false;
+  username = ''; password = ''; remember = false; show = false;
   busy = signal(false); error = signal('');
   submit() {
     if (!this.username || !this.password) { this.error.set('نام کاربری و رمز عبور را وارد کنید.'); return; }

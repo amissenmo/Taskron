@@ -39,7 +39,7 @@ export class Shell implements OnInit, OnDestroy {
     let path = '';
     for (const part of parts) {
       path += '/' + part;
-      const nav = MENU.flatMap(s => s.items).find(i => i.link === path);
+      const nav = MENU.flatMap(s => s.items).find(i => i.link === path && !i.query);
       out.push({ label: this.crumbTitles()[path] || nav?.label || this.segmentLabel(part, path), link: path });
     }
     return out;
@@ -110,8 +110,12 @@ export class Shell implements OnInit, OnDestroy {
   private applyTheme() { this.doc.documentElement.setAttribute('data-theme', this.dark() ? 'dark' : 'light'); }
   private segmentLabel(part: string, path: string) {
     const known: Record<string, string> = { tasks: 'تسک‌ها', projects: 'پروژه‌ها', admin: 'مدیریت', reports: 'گزارش‌ها',
-      edit: 'ویرایش تسک',
-      users: 'کاربران و نقش‌ها', units: 'واحدها و ظرفیت', orgs: 'سازمان‌ها', audit: 'لاگ ممیزی', api: 'API', agent: 'ایجنت' };
+      edit: 'ویرایش تسک', new: 'تعریف جدید', profile: 'پروفایل', board: 'برد',
+      followups: 'اطلاع‌رسانی و پیگیری', letters: 'دفتر نامه‌ها', reviews: 'بررسی سورس‌ها',
+      tickets: 'تیکت‌ها', mail: 'پیام‌ها و ایمیل', notifications: 'اعلان‌ها',
+      points: 'امتیازها و عملکرد', satisfaction: 'رضایت مشتریان', payments: 'واریزی‌ها',
+      'task-store': 'انبار تسک',
+      users: 'کاربران و نقش‌ها', units: 'واحدها و ظرفیت', orgs: 'سازمان‌ها', audit: 'لاگ ممیزی', api: 'API و پایش سلامت', agent: 'ایجنت' };
     if (known[part]) return known[part];
     if (/^\d+$/.test(part)) return path.includes('/projects/') ? 'پروژه' : 'جزئیات';
     if (path.startsWith('/tasks/') && part !== 'new') return part;
