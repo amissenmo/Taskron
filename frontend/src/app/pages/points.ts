@@ -21,9 +21,9 @@ import { Loading, Pager } from '../shared/ui';
   <div class="col-md-4"><div class="card kpi"><div><div class="l">امتیاز من</div><div class="v">{{ d.my_total | fa }}</div>
     <small class="text-muted">هر تسک انجامشده تا ۵ امتیاز</small></div>
     <div class="i" style="background:#fff4e0;color:#9a5b00"><i class="bi bi-star-fill"></i></div></div></div>
-  <div class="col-md-4"><div class="card kpi"><div><div class="w-100"><div class="l mb-2">روند عملکرد</div>
-    <div class="seat-bar"><div [style.width.%]="pct(d.my_total, d.threshold)"></div></div>
-    <small class="text-muted">{{ d.my_total | fa }} از {{ d.threshold | fa }} امتیاز شاخص</small></div></div></div></div>
+  <div class="col-md-4"><div class="card kpi"><div><div class="l">مجموع امتیاز ثبت‌شده</div><div class="v">{{ totalPoints(d.summary) | fa }}</div>
+    <small class="text-muted">بدون سقف امتیاز</small></div>
+    <div class="i" style="background:#e4f6ec;color:#17723f"><i class="bi bi-trophy"></i></div></div></div>
   <div class="col-md-4"><div class="card kpi"><div><div class="l">تعداد ارزیابیها</div><div class="v">{{ d.summary?.length ? (d.summary[0].entries | fa) : '۰' }}</div>
     <small class="text-muted">تعداد تسکهای امتیازدار</small></div>
     <div class="i" style="background:#e8f0fb;color:#1e4e8c"><i class="bi bi-list-check"></i></div></div></div>
@@ -64,6 +64,7 @@ export class Points implements OnInit {
   ngOnInit() { this.load(1); }
   load(p: number) { this.api.get('points', { page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
   pct(a: number, b: number) { return b ? Math.min(100, Math.round(100 * a / b)) : 0; }
+  totalPoints(rows: any[]) { return (rows || []).reduce((acc, r) => acc + Number(r?.points || 0), 0); }
   performance(points: number, threshold: number) {
     if (!points) return 'نیاز به پیگیری';
     if (points >= threshold) return 'عالی';

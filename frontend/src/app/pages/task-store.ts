@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { AutoRefreshService } from '../core/auto-refresh.service';
+import { DialogService } from '../core/dialog.service';
 import { ToastService } from '../core/toast.service';
 import { FaPipe } from '../shared/pipes';
 import { Badge, Due, Modal, Pager, Stars } from '../shared/ui';
@@ -92,7 +93,7 @@ import { Badge, Due, Modal, Pager, Stars } from '../shared/ui';
 </app-modal>}`,
 })
 export class TaskStore implements OnInit {
-  private api = inject(ApiService); private toast = inject(ToastService); private router = inject(Router);
+  private api = inject(ApiService); private toast = inject(ToastService); private router = inject(Router); private dialog = inject(DialogService);
   auth = inject(AuthService);
   data = signal<any>(null); f: any = { q: '', status: '', state: '', rating: '' }; page = 1;
   referOpen = signal(false); targets = signal<any>({ people: [], units: [] }); refTask: any = null;
@@ -140,10 +141,10 @@ export class TaskStore implements OnInit {
   }
   clearSelection() { this.selected.set(new Set()); this.bulkCategory = ''; this.bulkStatus = ''; }
   selectedKeys(): string[] { return Array.from(this.selected()); }
-  bulkDelete() {
+  async bulkDelete() {
     const keys = this.selectedKeys();
     if (!keys.length || this.busy) return;
-    if (!confirm(`حذف ${keys.length} تسک انتخاب‌شده؟ این کار تسک‌ها و فایل‌های پیوست‌شان را حذف می‌کند و برگشت‌پذیر نیست.`)) return;
+    if (!await this.dialog.confirm(`حذف ${keys.length} تسک انتخاب‌شده؟ این کار تسک‌ها و فایل‌های پیوست‌شان را حذف می‌کند و برگشت‌پذیر نیست.`, { title: 'حذف گروهی تسک‌ها', okText: 'حذف' })) return;
     this.busy = true;
     this.api.post('task-store/bulk-delete', { keys }).subscribe({
       next: (r: any) => { this.busy = false; this.toast.ok(r?.detail || 'تسک‌ها حذف شدند.'); this.clearSelection(); this.load(this.page); },

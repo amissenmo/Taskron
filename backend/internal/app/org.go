@@ -179,6 +179,13 @@ func (s *Server) orgDelete(w http.ResponseWriter, r *http.Request, u *User) erro
 	if err := dbQueryRow(ctx, s.DB, `SELECT name FROM organizations WHERE id=?/*$1*/`, id).Scan(&name); err != nil {
 		return ErrNotFound
 	}
+	var totalOrgs int
+	if err := dbQueryRow(ctx, s.DB, `SELECT count(*) FROM organizations`).Scan(&totalOrgs); err != nil {
+		return err
+	}
+	if totalOrgs <= 1 {
+		return FieldErr(map[string]string{"id": "تنها سازمان باقی‌مانده قابل حذف نیست."})
+	}
 	var staff, openTasks, units int
 	if err := dbQueryRow(ctx, s.DB, `SELECT
 		(SELECT count(*) FROM users WHERE org_id=?/*$1*/ AND active AND role<>'customer'),

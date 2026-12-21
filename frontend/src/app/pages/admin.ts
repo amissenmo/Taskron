@@ -9,6 +9,7 @@ import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { AutoRefreshService } from '../core/auto-refresh.service';
 import { MetaService } from '../core/meta.service';
+import { DialogService } from '../core/dialog.service';
 import { ToastService } from '../core/toast.service';
 import { AgentPanel } from '../shared/agent-panel';
 import { JDateInput } from '../shared/jdate-input';
@@ -41,7 +42,7 @@ import { ExcelButton, FieldError, Loading, Modal, Pager } from '../shared/ui';
 </app-modal>}`,
 })
 export class Orgs implements OnInit {
-  private api = inject(ApiService); private toast = inject(ToastService);
+  private api = inject(ApiService); private dialog = inject(DialogService); private toast = inject(ToastService);
   items = signal<any[]>([]); form: any = null; err = '';
   private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => this.load());
   ngOnInit() { this.load(); }
@@ -59,10 +60,13 @@ export class Orgs implements OnInit {
       error: e => this.err = e.error?.errors?.seat_limit?.[0] || e.error?.errors?.name?.[0] || e.error?.detail || 'خطا در ذخیره سازمان.',
     });
   }
-  remove(o: any) {
-    const typed = prompt(`این حذف برگشت‌پذیر نیست. برای تأیید حذف سازمان، نام «${o.name}» را دقیقاً وارد کنید:`);
+  async remove(o: any) {
+    const typed = await this.dialog.prompt(`این حذف برگشت‌پذیر نیست. برای تأیید حذف سازمان، نام «${o.name}» را دقیقاً وارد کنید:`, {
+      title: 'تأیید حذف سازمان',
+      expected: String(o.name),
+      placeholder: o.name,
+    });
     if (typed === null || typed.trim() !== String(o.name).trim()) {
-      if (typed !== null) this.toast.show('نام واردشده مطابقت ندارد؛ حذف لغو شد.', 'warning');
       return;
     }
     this.api.delete(`orgs/${o.id}`).subscribe({
@@ -101,7 +105,7 @@ export class Orgs implements OnInit {
   <button class="btn btn-primary" (click)="save()">ذخیره</button></app-modal>}`,
 })
 export class Units implements OnInit {
-  private api = inject(ApiService); private toast = inject(ToastService);
+  private api = inject(ApiService); private dialog = inject(DialogService); private toast = inject(ToastService);
   auth = inject(AuthService); meta = inject(MetaService);
   items = signal<any[]>([]); form: any = null; errors: any = null; err = ''; orgs: any[] = []; deletingId: number | null = null;
   private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => this.load());
@@ -127,9 +131,9 @@ export class Units implements OnInit {
       error: e => { this.errors = e.error?.errors; this.err = e.error?.detail || 'خطا در ذخیره واحد.'; },
     });
   }
-  remove(u: any) {
+  async remove(u: any) {
     if (!u?.id || this.deletingId === u.id) return;
-    if (!confirm(`واحد «${u.name}» حذف شود؟ این کار برگشت‌پذیر نیست.`)) return;
+    if (!await this.dialog.confirm(`واحد «${u.name}» حذف شود؟ این کار برگشت‌پذیر نیست.`, { title: 'حذف واحد', okText: 'حذف' })) return;
     this.deletingId = u.id;
     this.api.delete(`units/${u.id}`).subscribe({
       next: (r: any) => { this.deletingId = null; this.toast.ok(r?.detail || 'واحد حذف شد.'); this.load(); },
@@ -193,7 +197,7 @@ export class Units implements OnInit {
   <button class="btn btn-primary mt-3" (click)="save()">ذخیره</button></app-modal>}`,
 })
 export class Users implements OnInit {
-  private api = inject(ApiService); private toast = inject(ToastService); private router = inject(Router);
+  private api = inject(ApiService); private dialog = inject(DialogService); private toast = inject(ToastService); private router = inject(Router);
   auth = inject(AuthService); meta = inject(MetaService);
   data = signal<any>(null); f: any = { q: '', role: '', active: '' }; form: any = null; errors: any = null; err = ''; orgs: any[] = []; units: any[] = [];
   jobTitles = signal<any[]>([]); titleMode = ''; editingTitle: any = null; newTitle = ''; titleBusy = false;
@@ -232,8 +236,8 @@ export class Users implements OnInit {
       error: e => { this.titleBusy = false; this.toast.error(e); },
     });
   }
-  deleteTitle(t: any) {
-    if (!confirm(`سمت «${t.name}» حذف شود؟ از کاربرانی که این سمت را دارند پاک میشود.`)) return;
+  async deleteTitle(t: any) {
+    if (!await this.dialog.confirm(`سمت «${t.name}» حذف شود؟ از کاربرانی که این سمت را دارند پاک می‌شود.`, { title: 'حذف سمت', okText: 'حذف' })) return;
     this.api.delete(`job-titles/${t.id}`).subscribe({
       next: () => {
         this.jobTitles.update(list => list.filter(j => j.id !== t.id));
@@ -243,10 +247,13 @@ export class Users implements OnInit {
       error: e => this.toast.error(e),
     });
   }
-  removeUser(u: any) {
-    const typed = prompt(`این عمل قابل بازگشت نیست. برای تأیید حذف کاربر، نام «${u.name}» را دقیقاً وارد کنید:`);
+  async removeUser(u: any) {
+    const typed = await this.dialog.prompt(`این عمل قابل بازگشت نیست. برای تأیید حذف کاربر، نام «${u.name}» را دقیقاً وارد کنید:`, {
+      title: 'تأیید حذف کاربر',
+      expected: String(u.name),
+      placeholder: u.name,
+    });
     if (typed === null || typed.trim() !== String(u.name).trim()) {
-      if (typed !== null) this.toast.show('نام واردشده مطابقت ندارد؛ حذف لغو شد.', 'warning');
       return;
     }
     this.api.delete(`users/${u.id}`).subscribe({
@@ -352,7 +359,7 @@ export class Users implements OnInit {
 </div>`,
 })
 export class Audit implements OnInit {
-  private api = inject(ApiService); private toast = inject(ToastService);
+  private api = inject(ApiService); private dialog = inject(DialogService); private toast = inject(ToastService);
   meta = inject(MetaService);
   data = signal<any>(null); live = signal(true); private timer: any;
   f: any = { period: 'live', q: '', category: '', role: '', from: '', to: '', from_time: '', to_time: '', day: '' }; failed = false;
@@ -492,7 +499,7 @@ export class Audit implements OnInit {
 } @else {<app-loading />}`,
 })
 export class ApiExplorer implements OnInit {
-  private api = inject(ApiService); private http = inject(HttpClient); private auth = inject(AuthService); private toast = inject(ToastService);
+  private api = inject(ApiService); private http = inject(HttpClient); private auth = inject(AuthService); private dialog = inject(DialogService); private toast = inject(ToastService);
   data = signal<any>(null); q = ''; sel: any = null; path = ''; body = ''; resp: any = null; busy = false;
   llm = signal<any>(null); llmResult = signal<any>(null); models = signal<string[]>([]); llmBusy = signal(false); modelPicker = signal(false);
   llmForm: any = { api_key: '', base_url: '', model: '' };
@@ -598,8 +605,8 @@ export class ApiExplorer implements OnInit {
       error: e => { this.llmBusy.set(false); this.toast.error(e); },
     });
   }
-  clearKey() {
-    if (!confirm('کلید API بهطور کامل برداشته شود؟ ایجنت فقط از پایگاه دانش پاسخ میدهد.')) return;
+  async clearKey() {
+    if (!await this.dialog.confirm('کلید API به‌طور کامل برداشته شود؟ ایجنت فقط از پایگاه دانش پاسخ می‌دهد.', { title: 'برداشتن کلید API', okText: 'برداشتن کلید' })) return;
     this.llmBusy.set(true);
     this.api.post('admin/llm/clear-key', {}).subscribe({
       next: (r: any) => { this.llmBusy.set(false); this.toast.ok(r.detail || 'کلید برداشته شد.'); this.llmForm.api_key = ''; this.modelPicker.set(false); this.loadLlm(); },
@@ -653,10 +660,10 @@ export class ApiExplorer implements OnInit {
   </div></div>
 @if (stats(); as s) {
 <div class="row g-3 mb-3">
-  <div class="col-md-3 col-6"><div class="card kpi"><div><div class="l">آیتم‌های دانش</div><div class="v">{{ s.stats.knowledge | fa }}</div><small class="text-muted">{{ s.stats.learned | fa }} مورد از بازخورد کاربران</small></div><div class="i" style="background:#e8f0fb;color:#1e4e8c"><i class="bi bi-journal-bookmark"></i></div></div></div>
-  <div class="col-md-3 col-6"><div class="card kpi"><div><div class="l">پیشنهادها</div><div class="v">{{ s.stats.suggestions | fa }}</div><small class="text-muted">{{ s.stats.suggestions_week | fa }} در ۷ روز اخیر</small></div><div class="i" style="background:#f1e9fd;color:#6b3fb5"><i class="bi bi-lightbulb"></i></div></div></div>
-  <div class="col-md-3 col-6"><div class="card kpi"><div><div class="l">رضایت از پاسخ‌ها</div><div class="v text-success">{{ s.stats.likes + s.stats.dislikes ? (100 * s.stats.likes / (s.stats.likes + s.stats.dislikes) | number:'1.0-0') + '٪' : '—' }}</div><small class="text-muted">{{ s.stats.likes | fa }} لایک · {{ s.stats.dislikes | fa }} دیسلایک</small></div><div class="i" style="background:#e4f6ec;color:#17723f"><i class="bi bi-hand-thumbs-up"></i></div></div></div>
-  <div class="col-md-3 col-6"><div class="card kpi"><div><div class="l">موتور پاسخ</div><div class="v fs-6">{{ s.stats.llm_enabled ? 'GapGPT · ' + s.stats.llm_model : 'پایگاه دانش (بدون کلید API)' }}</div><small class="text-muted" dir="ltr">{{ s.stats.llm_base }}</small></div><div class="i" style="background:#fff4e0;color:#9a5b00"><i class="bi bi-cpu"></i></div></div></div>
+  <div class="col-md-3 col-6"><div class="card kpi" role="button" tabindex="0" style="cursor:pointer" (click)="openCard('knowledge')" (keydown.enter)="openCard('knowledge')"><div><div class="l">آیتم‌های دانش</div><div class="v">{{ s.stats.knowledge | fa }}</div><small class="text-muted">{{ s.stats.learned | fa }} مورد از بازخورد کاربران</small></div><div class="i" style="background:#e8f0fb;color:#1e4e8c"><i class="bi bi-journal-bookmark"></i></div></div></div>
+  <div class="col-md-3 col-6"><div class="card kpi" role="button" tabindex="0" style="cursor:pointer" (click)="openCard('suggestions')" (keydown.enter)="openCard('suggestions')"><div><div class="l">پیشنهادها</div><div class="v">{{ s.stats.suggestions | fa }}</div><small class="text-muted">{{ s.stats.suggestions_week | fa }} در ۷ روز اخیر</small></div><div class="i" style="background:#f1e9fd;color:#6b3fb5"><i class="bi bi-lightbulb"></i></div></div></div>
+  <div class="col-md-3 col-6"><div class="card kpi" role="button" tabindex="0" style="cursor:pointer" (click)="openCard('satisfaction')" (keydown.enter)="openCard('satisfaction')"><div><div class="l">رضایت از پاسخ‌ها</div><div class="v text-success">{{ s.stats.likes + s.stats.dislikes ? (100 * s.stats.likes / (s.stats.likes + s.stats.dislikes) | number:'1.0-0') + '٪' : '—' }}</div><small class="text-muted">{{ s.stats.likes | fa }} لایک · {{ s.stats.dislikes | fa }} دیسلایک</small></div><div class="i" style="background:#e4f6ec;color:#17723f"><i class="bi bi-hand-thumbs-up"></i></div></div></div>
+  <div class="col-md-3 col-6"><div class="card kpi" role="button" tabindex="0" style="cursor:pointer" (click)="openCard('engine')" (keydown.enter)="openCard('engine')"><div><div class="l">موتور پاسخ</div><div class="v fs-6">{{ s.stats.llm_enabled ? 'GapGPT · ' + s.stats.llm_model : 'پایگاه دانش (بدون کلید API)' }}</div><small class="text-muted" dir="ltr">{{ s.stats.llm_base }}</small></div><div class="i" style="background:#fff4e0;color:#9a5b00"><i class="bi bi-cpu"></i></div></div></div>
 </div>
 <div class="row g-3 mb-4">
   <div class="col-lg-6"><app-agent targetType="free" /></div>
@@ -741,12 +748,68 @@ export class ApiExplorer implements OnInit {
     @else if (fb.target_type === 'ticket' && fb.ticket_number) {<a class="btn btn-sm btn-primary" [routerLink]="['/tickets', fb.target_id]" (click)="fb = null"><i class="bi bi-box-arrow-up-left ms-1"></i>مشاهده تیکت</a>}
     <button class="btn btn-sm btn-light" type="button" (click)="fb = null">بستن</button>
   </div>
-</app-modal>}`,
+</app-modal>}
+@if (cardModal(); as cm) {
+<app-modal [title]="cm === 'knowledge' ? 'آیتم‌های دانش' : cm === 'suggestions' ? 'جزئیات پیشنهادها' : cm === 'satisfaction' ? 'رضایت از پاسخ‌ها' : 'مشخصات موتور پاسخ'" (close)="cardModal.set(null)">
+  @if (cm === 'knowledge') {
+    <div class="small text-muted mb-2">مجموع: {{ stats()?.stats?.knowledge | fa }} آیتم ({{ stats()?.stats?.learned | fa }} مورد از بازخورد کاربران)</div>
+    <div class="list-group list-group-flush small">
+      @for (k of data()?.results || []; track k.id) {
+        <button type="button" class="list-group-item list-group-item-action text-start d-flex justify-content-between align-items-center gap-2" (click)="cardModal.set(null); openForm(k)">
+          <div><div class="fw-bold">{{ k.title }}</div><div class="text-muted text-truncate" style="max-width:420px">{{ k.solution }}</div></div>
+          <span class="badge text-bg-light border text-nowrap">{{ k.source_label }}</span>
+        </button>
+      } @empty {<div class="list-group-item text-muted">آیتمی برای نمایش وجود ندارد.</div>}
+    </div>
+  } @else if (cm === 'suggestions') {
+    <div class="row g-2 mb-3">
+      <div class="col-6"><div class="card card-body py-2 text-center"><div class="small text-muted">کل پیشنهادها</div><div class="fs-4 fw-bold">{{ stats()?.stats?.suggestions | fa }}</div></div></div>
+      <div class="col-6"><div class="card card-body py-2 text-center"><div class="small text-muted">۷ روز اخیر</div><div class="fs-4 fw-bold text-primary">{{ stats()?.stats?.suggestions_week | fa }}</div></div></div>
+    </div>
+    <div class="small text-muted mb-2">آخرین پرسش‌ها و بازخوردهای ثبت‌شده:</div>
+    <div class="list-group list-group-flush small">
+      @for (f of stats()?.recent_feedback || []; track $index) {
+        <button type="button" class="list-group-item list-group-item-action text-start" (click)="cardModal.set(null); openFeedback(f)">
+          <b>{{ f.user }}</b> · {{ f.query }} <span class="text-muted">{{ f.created_at | fa }}</span>
+        </button>
+      } @empty {<div class="list-group-item text-muted">هنوز موردی ثبت نشده است.</div>}
+    </div>
+  } @else if (cm === 'satisfaction') {
+    <div class="row g-2 mb-3">
+      <div class="col-4"><div class="card card-body py-2 text-center"><div class="small text-muted">درصد رضایت</div><div class="fs-5 fw-bold text-success">{{ stats()?.stats?.likes + stats()?.stats?.dislikes ? (100 * stats()?.stats?.likes / (stats()?.stats?.likes + stats()?.stats?.dislikes) | number:'1.0-0') + '٪' : '—' }}</div></div></div>
+      <div class="col-4"><div class="card card-body py-2 text-center"><div class="small text-muted">لایک</div><div class="fs-5 fw-bold text-success">{{ stats()?.stats?.likes | fa }}</div></div></div>
+      <div class="col-4"><div class="card card-body py-2 text-center"><div class="small text-muted">دیسلایک</div><div class="fs-5 fw-bold text-danger">{{ stats()?.stats?.dislikes | fa }}</div></div></div>
+    </div>
+    <div class="list-group list-group-flush small">
+      @for (f of stats()?.recent_feedback || []; track $index) {
+        <button type="button" class="list-group-item list-group-item-action text-start" (click)="cardModal.set(null); openFeedback(f)">
+          <i class="bi ms-1" [class.bi-hand-thumbs-up-fill]="f.vote === 1" [class.text-success]="f.vote === 1" [class.bi-hand-thumbs-down-fill]="f.vote === -1" [class.text-danger]="f.vote === -1"></i>
+          <b>{{ f.user }}</b> · {{ f.query }}
+          @if (f.comment) {<div class="text-muted">«{{ f.comment }}»</div>}
+        </button>
+      } @empty {<div class="list-group-item text-muted">هنوز بازخوردی ثبت نشده است.</div>}
+    </div>
+  } @else if (cm === 'engine') {
+    <div class="mb-2"><span class="text-muted small">وضعیت: </span><b>{{ stats()?.stats?.llm_enabled ? 'متصل به GapGPT' : 'پایگاه دانش (بدون کلید API)' }}</b></div>
+    <div class="mb-2"><span class="text-muted small">مدل فعال: </span><span class="mono" dir="ltr">{{ stats()?.stats?.llm_model || '—' }}</span></div>
+    <div class="mb-3"><span class="text-muted small">آدرس سرویس: </span><span class="mono" dir="ltr">{{ stats()?.stats?.llm_base || '—' }}</span></div>
+    @if (isSA) {<a class="btn btn-sm btn-primary" routerLink="/admin/api" (click)="cardModal.set(null)">مدیریت کلید و مدل در صفحه API</a>}
+  }
+</app-modal>}
+`,
 })
 export class AgentConsole implements OnInit {
-  private api = inject(ApiService); private toast = inject(ToastService); private auth = inject(AuthService); private http = inject(HttpClient);
+  private api = inject(ApiService); private dialog = inject(DialogService); private toast = inject(ToastService); private auth = inject(AuthService); private http = inject(HttpClient);
   stats = signal<any>(null); data = signal<any>(null); f: any = { q: '', source: '', inactive: false, org: '' }; form: any = null; fb: any = null;
+  cardModal = signal<'knowledge' | 'suggestions' | 'satisfaction' | 'engine' | null>(null);
   openFeedback(f: any) { this.fb = f; }
+  openCard(kind: 'knowledge' | 'suggestions' | 'satisfaction' | 'engine') {
+    if (kind === 'knowledge' && !this.data()) {
+      if (this.f.org === '') this.f.org = '0';
+      this.load(1);
+    }
+    this.cardModal.set(kind);
+  }
   isSA = this.auth.is('super_admin');
   orgs: any[] = []; file: File | null = null; upOrg = ''; uploading = signal(false);
   private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
@@ -819,7 +882,7 @@ export class AgentPage {}
 <app-pager [page]="data()?.page" [pages]="data()?.pages" [count]="data()?.count" (go)="load($event)" /></div>`,
 })
 export class Notifications implements OnInit {
-  private api = inject(ApiService); private router = inject(Router); private toast = inject(ToastService); data = signal<any>(null);
+  private api = inject(ApiService); private router = inject(Router); private dialog = inject(DialogService); private toast = inject(ToastService); data = signal<any>(null);
   selected = new Set<number>(); deleting = false;
   private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => { if (!this.deleting) this.load(this.data()?.page || 1); });
   ngOnInit() { this.load(1); }
@@ -842,10 +905,10 @@ export class Notifications implements OnInit {
     const list = this.data()?.results || [];
     if (this.allSelected()) { this.selected.clear(); } else { for (const n of list) this.selected.add(n.id); }
   }
-  deleteSelected() {
+  async deleteSelected() {
     const ids = Array.from(this.selected);
     if (!ids.length) return;
-    if (!confirm(`آیا از حذف ${ids.length} اعلان انتخاب‌شده مطمئن هستید؟`)) return;
+    if (!await this.dialog.confirm(`آیا از حذف ${ids.length} اعلان انتخاب‌شده مطمئن هستید؟`, { title: 'حذف اعلان‌ها', okText: 'حذف' })) return;
     this.deleting = true;
     forkJoin(ids.map(id => this.api.delete(`my-messages/notification/${id}`))).subscribe({
       next: () => {
@@ -904,7 +967,7 @@ export class Notifications implements OnInit {
     <button class="btn btn-primary mt-3" [disabled]="!canSave()" (click)="save()">تغییر رمز</button></div></div></div></div>`,
 })
 export class Profile {
-  private api = inject(ApiService); private toast = inject(ToastService);
+  private api = inject(ApiService); private dialog = inject(DialogService); private toast = inject(ToastService);
   u = inject(AuthService).user(); p: any = { old_password: '', new_password1: '', new_password2: '' }; errors: any = null;
   canSave() { return !!(this.p.old_password && (this.p.new_password1 || '').length >= 8 && this.p.new_password1 === this.p.new_password2); }
   save() { this.api.post('auth/password', this.p).subscribe({ next: (r: any) => { this.toast.ok(r.detail); this.p = {}; this.errors = null; }, error: e => { this.errors = e.error?.errors; this.toast.error(e); } }); }

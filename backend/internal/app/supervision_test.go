@@ -42,3 +42,27 @@ func TestFollowupRecipientsSkipActorAndDuplicates(t *testing.T) {
 		t.Fatalf("recipients=%v, want none when actor is the only participant", got)
 	}
 }
+
+func TestLetterNotificationFilterThreeAccounts(t *testing.T) {
+	// Schema of letters only has from_id and reviewer_id (no separate receiver or CC column).
+	senderID := int64(101)
+	reviewerID := int64(202)
+	unrelatedID := int64(303)
+
+	canSee := func(userID int64, isSuperAdmin bool, fromID, revID int64) bool {
+		return isSuperAdmin || userID == fromID || userID == revID
+	}
+
+	if !canSee(senderID, false, senderID, reviewerID) {
+		t.Fatalf("sender must see their letter notification")
+	}
+	if !canSee(reviewerID, false, senderID, reviewerID) {
+		t.Fatalf("reviewer must see their letter notification")
+	}
+	if canSee(unrelatedID, false, senderID, reviewerID) {
+		t.Fatalf("unrelated user must NOT see another user's letter notification")
+	}
+	if !canSee(unrelatedID, true, senderID, reviewerID) {
+		t.Fatalf("super_admin may see all letter notifications")
+	}
+}

@@ -1141,6 +1141,10 @@ func (s *Server) taskStatus(w http.ResponseWriter, r *http.Request, u *User) err
 		}
 	}
 	if in.Status != t.Status {
+		if t.Status == "done" && in.Status != "done" {
+			dbExec(ctx, tx, `DELETE FROM staff_points WHERE task_id=?/*$1*/`, t.ID)
+			dbExec(ctx, tx, `UPDATE tasks SET points_awarded=FALSE WHERE id=?/*$1*/`, t.ID)
+		}
 		dbExec(ctx, tx, `INSERT INTO task_history(task_id, user_id, field, old_value, new_value) VALUES (?/*$1*/,?/*$2*/,'وضعیت',?/*$3*/,?/*$4*/)`, t.ID, u.ID, TaskStatusLabels[t.Status], TaskStatusLabels[in.Status])
 	}
 	if err := tx.Commit(); err != nil {

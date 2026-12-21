@@ -39,7 +39,7 @@ func (s *Server) pointsList(w http.ResponseWriter, r *http.Request, u *User) err
 	}
 	sel := `p.id, p.points, p.note, p.created_at, p.task_key, t.title AS task_title,
 		x.full_name AS user, x.role, ab.full_name AS awarded_by`
-	base := `FROM staff_points p JOIN users x ON x.id=p.user_id LEFT JOIN tasks t ON t.id=p.task_id
+	base := `FROM staff_points p JOIN users x ON x.id=p.user_id JOIN tasks t ON t.id=p.task_id AND t.status='done'
 		LEFT JOIN users ab ON ab.id=p.awarded_by WHERE ` + wh.SQL()
 	res, err := s.page(r, sel, base, "p.created_at DESC", wh.Args, 20)
 	if err != nil {
@@ -56,7 +56,7 @@ func (s *Server) pointsList(w http.ResponseWriter, r *http.Request, u *User) err
 			COALESCE(sum(p.points),0) AS points, count(p.id) AS entries,
 			(SELECT count(*) FROM staff_rewards r WHERE r.user_id=x.id) AS rewards
 			FROM users x LEFT JOIN units un ON un.id=x.unit_id LEFT JOIN organizations o ON o.id=x.org_id
-			LEFT JOIN staff_points p ON p.user_id=x.id
+			LEFT JOIN staff_points p ON p.user_id=x.id AND EXISTS (SELECT 1 FROM tasks t WHERE t.id=p.task_id AND t.status='done')
 			WHERE x.active AND x.role IN ('developer','support','supervisor','project_manager') AND (?/*$1*/=0 OR x.org_id=?/*$1*/)
 			GROUP BY x.id, un.name, o.name ORDER BY points DESC, x.full_name`, orgID)
 	} else {
@@ -64,7 +64,8 @@ func (s *Server) pointsList(w http.ResponseWriter, r *http.Request, u *User) err
 			COALESCE(sum(p.points),0) AS points, count(p.id) AS entries,
 			(SELECT count(*) FROM staff_rewards r WHERE r.user_id=x.id) AS rewards
 			FROM users x LEFT JOIN units un ON un.id=x.unit_id LEFT JOIN organizations o ON o.id=x.org_id
-			LEFT JOIN staff_points p ON p.user_id=x.id WHERE x.id=?/*$1*/ GROUP BY x.id, un.name, o.name`, u.ID)
+			LEFT JOIN staff_points p ON p.user_id=x.id AND EXISTS (SELECT 1 FROM tasks t WHERE t.id=p.task_id AND t.status='done')
+			WHERE x.id=?/*$1*/ GROUP BY x.id, un.name, o.name`, u.ID)
 	}
 	for _, m := range summary {
 		m["role_label"] = RoleLabels[fmt.Sprint(m["role"])]
@@ -82,7 +83,7 @@ func (s *Server) pointsList(w http.ResponseWriter, r *http.Request, u *User) err
 			WHERE r.user_id=?/*$1*/ ORDER BY r.created_at DESC LIMIT 60`, u.ID)
 	}
 	var myTotal int64
-	dbQueryRow(ctx, s.DB, `SELECT COALESCE(sum(points),0) FROM staff_points WHERE user_id=?/*$1*/`, u.ID).Scan(&myTotal)
+	dbQueryRow(ctx, s.DB, `SELECT COALESCE(sum(p.points),0) FROM staff_points p JOIN tasks t ON t.id=p.task_id WHERE p.user_id=?/*$1*/ AND t.status='done'`, u.ID).Scan(&myTotal)
 
 	res["can_award"] = can
 	res["can_report"] = can // managers including supervisors see everyone's performance

@@ -7,6 +7,7 @@ import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { AutoRefreshService } from '../core/auto-refresh.service';
 import { MetaService } from '../core/meta.service';
+import { DialogService } from '../core/dialog.service';
 import { ToastService } from '../core/toast.service';
 import { JDateInput } from '../shared/jdate-input';
 import { FaPipe, MoneyPipe } from '../shared/pipes';
@@ -29,6 +30,7 @@ import { Due, ExcelButton, FieldError, Loading, Modal } from '../shared/ui';
     <div class="d-flex justify-content-between mb-1"><span class="mono text-muted">{{ p.key }}</span><span class="badge bg-light text-secondary">{{ p.methodology === 'scrum' ? 'اسکرام' : 'کانبان' }} · {{ p.status_label }}</span></div>
     <h6 class="fw-bold"><a [routerLink]="auth.can('board') ? ['/projects', p.id, 'board'] : ['/tasks']" [queryParams]="auth.can('board') ? {} : {project: p.id}" class="text-dark">{{ p.name }}</a></h6>
     <div class="small text-muted mb-2">مدیر پروژه: {{ p.manager || '—' }} · مشتری: {{ p.customer || 'داخلی' }}</div>
+    @if (p.start_date || p.end_date) {<div class="small text-muted mb-2"><i class="bi bi-calendar3 ms-1"></i>{{ (p.start_date || '—') | fa }} تا {{ (p.end_date || '—') | fa }}</div>}
     <div class="seat-bar mb-1"><div [style.width.%]="p.progress"></div></div>
     <div class="small d-flex justify-content-between text-muted"><span>{{ p.done | fa }} از {{ p.total | fa }} انجام‌شده</span>@if (p.overdue) {<span class="due-over">{{ p.overdue | fa }} معوق</span>}</div>
     @if (auth.can('payments')) {<div class="small text-muted mt-1">دریافتی: {{ p.paid | money }}@if (p.budget) { از {{ p.budget | money }}}</div>}
@@ -61,7 +63,7 @@ import { Due, ExcelButton, FieldError, Loading, Modal } from '../shared/ui';
 </form></app-modal>}`,
 })
 export class Projects implements OnInit {
-  private api = inject(ApiService); private toast = inject(ToastService);
+  private api = inject(ApiService); private toast = inject(ToastService); private dialog = inject(DialogService);
   auth = inject(AuthService); meta = inject(MetaService);
   items = signal<any[]>([]); f: any = { q: '', status: '' };
   form: any = null; errors: any = null; err = ''; managers: any[] = []; customers: any[] = []; orgs: any[] = [];
@@ -84,10 +86,13 @@ export class Projects implements OnInit {
     req.subscribe({ next: () => { this.toast.ok('پروژه ذخیره شد.'); this.form = null; this.load(); },
       error: e => { this.errors = e.error?.errors; this.err = e.error?.detail || 'ذخیره انجام نشد.'; } });
   }
-  remove(p: any) {
-    const typed = prompt(`برای تأیید حذف پروژه، نام «${p.name}» را دقیقاً وارد کنید:`);
+  async remove(p: any) {
+    const typed = await this.dialog.prompt(`برای تأیید حذف پروژه، نام «${p.name}» را دقیقاً وارد کنید:`, {
+      title: 'تأیید حذف پروژه',
+      expected: String(p.name),
+      placeholder: p.name,
+    });
     if (typed === null || typed.trim() !== String(p.name).trim()) {
-      if (typed !== null) this.toast.show('نام واردشده مطابقت ندارد؛ حذف لغو شد.', 'warning');
       return;
     }
     this.api.delete(`projects/${p.id}`).subscribe({
@@ -123,7 +128,7 @@ export class Projects implements OnInit {
         <div class="d-flex justify-content-between"><span class="mono small">{{ t.key }}</span><span class="small pr-{{ t.priority }}">{{ t.priority_label }}</span></div>
         <div class="t text-dark">{{ t.title }}</div>
         @if (t.subtask_count) {<div class="small text-muted mb-1"><i class="bi bi-diagram-2"></i> {{ t.subtask_done | fa }}/{{ t.subtask_count | fa }}</div>}
-        <div class="m"><span>@if (t.assignee) {<span class="avatar ms-1">{{ t.assignee.slice(0,1) }}</span>{{ t.assignee }}} @else {<span class="text-warning">بدون مسئول</span>}</span><span><app-due [t]="t" /></span></div>
+        <div class="m"><span>@if (t.assignee) {<span class="avatar ms-1">{{ t.assignee.slice(0,1) }}</span>{{ t.assignee }}} @else {<span class="text-warning">بدون مسئول</span>}</span><span class="ms-auto"><app-due [t]="t" /></span></div>
       </div>}
     </div>
   </div>}
@@ -132,7 +137,7 @@ export class Projects implements OnInit {
 })
 export class Board implements OnInit {
   @Input() id!: string;
-  private api = inject(ApiService); private toast = inject(ToastService); private route = inject(ActivatedRoute);
+  private api = inject(ApiService); private toast = inject(ToastService); private dialog = inject(DialogService); private route = inject(ActivatedRoute);
   auth = inject(AuthService); meta = inject(MetaService);
   data = signal<any>(null); f: any = { q: '', assignee: '', priority: '' };
   dragging = false; private droppedAt = 0;

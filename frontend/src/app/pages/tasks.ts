@@ -7,6 +7,7 @@ import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { AutoRefreshService } from '../core/auto-refresh.service';
 import { MetaService } from '../core/meta.service';
+import { DialogService } from '../core/dialog.service';
 import { ToastService } from '../core/toast.service';
 import { AgentPanel } from '../shared/agent-panel';
 import { JDateInput } from '../shared/jdate-input';
@@ -63,7 +64,7 @@ import { Badge, Due, ExcelButton, FieldError, Loading, Modal, Pager, Stars, Task
 </div>`,
 })
 export class TaskList implements OnInit {
-  private api = inject(ApiService); private route = inject(ActivatedRoute); private router = inject(Router); private toast = inject(ToastService);
+  private api = inject(ApiService); private route = inject(ActivatedRoute); private router = inject(Router); private dialog = inject(DialogService); private toast = inject(ToastService);
   auth = inject(AuthService); meta = inject(MetaService);
   data = signal<any>(null); projects = signal<any[]>([]); people = signal<any[]>([]); cats = signal<any[]>([]);
   inboxUser = signal<any>(null);
@@ -103,8 +104,8 @@ export class TaskList implements OnInit {
   reset() { this.router.navigate(['/tasks']); }
   go(n: number) { this.router.navigate(['/tasks'], { queryParams: { ...this.params(), page: n } }); }
   /** super-admin only: erase a task, its subtasks and every uploaded file */
-  purge(t: any) {
-    if (!confirm(`تسک «${t.title}» با همه زیرتسک‌ها و فایل‌های پیوستش برای همیشه حذف شود؟ این کار برگشت‌پذیر نیست.`)) return;
+  async purge(t: any) {
+    if (!await this.dialog.confirm(`تسک «${t.title}» با همه زیرتسک‌ها و فایل‌های پیوستش برای همیشه حذف شود؟ این کار برگشت‌پذیر نیست.`, { title: 'تخلیهٔ تسک', okText: 'حذف دائمی' })) return;
     this.api.delete(`tasks/${t.key}`).subscribe({
       next: (r: any) => { this.toast.ok(r?.detail || 'تسک تخلیه شد.'); this.load(); },
       error: e => this.toast.error(e, 'تخلیه تسک انجام نشد.'),
@@ -186,7 +187,7 @@ export class TaskList implements OnInit {
 })
 export class TaskForm implements OnInit {
   @Input() key = '';
-  private api = inject(ApiService); private route = inject(ActivatedRoute); private router = inject(Router); private toast = inject(ToastService);
+  private api = inject(ApiService); private route = inject(ActivatedRoute); private router = inject(Router); private dialog = inject(DialogService); private toast = inject(ToastService);
   auth = inject(AuthService); meta = inject(MetaService);
   m: any = { title: '', type: 'task', priority: 'medium', rating: 0, category: '', project_id: 0, assignee_id: 0, refer_to_id: 0, due_date: '', estimate_hours: null, spent_hours: 0, resolution: '', description: '', ticket_id: 0, subtasks: [''] };
   projects: any[] = []; people: any[] = []; cats: any[] = []; referTargets: any[] = [];
@@ -312,7 +313,7 @@ export class TaskForm implements OnInit {
 })
 export class TaskDetail implements OnInit {
   @Input() key = '';
-  private api = inject(ApiService); private router = inject(Router); private toast = inject(ToastService);
+  private api = inject(ApiService); private router = inject(Router); private dialog = inject(DialogService); private toast = inject(ToastService);
   private http = inject(HttpClient);
   auth = inject(AuthService); meta = inject(MetaService);
   d = signal<any>(null);
@@ -433,8 +434,8 @@ export class TaskDetail implements OnInit {
       error: (err: any) => { this.resolveBusy = false; this.toast.error(err, 'بارگذاری تصویر انجام نشد.'); },
     });
   }
-  removeAttach(f: any) {
-    if (!confirm(`فایل «${f.filename}» حذف شود؟`)) return;
+  async removeAttach(f: any) {
+    if (!await this.dialog.confirm(`فایل «${f.filename}» حذف شود؟`, { title: 'حذف فایل', okText: 'حذف' })) return;
     this.api.delete(`tasks/${this.key}/attachments/${f.id}`).subscribe({
       next: () => { this.toast.ok('فایل حذف شد.'); this.load(); },
       error: e => this.toast.error(e, 'حذف فایل انجام نشد.'),
@@ -493,8 +494,8 @@ export class TaskDetail implements OnInit {
       },
     });
   }
-  deleteResolution() {
-    if (!confirm('راه‌حل ثبت‌شده حذف شود؟')) return;
+  async deleteResolution() {
+    if (!await this.dialog.confirm('راه‌حل ثبت‌شده حذف شود؟', { title: 'حذف راه‌حل', okText: 'حذف' })) return;
     this.resolutionSaving = true;
     this.api.patch(`tasks/${this.key}/resolution`, { resolution: '' }).subscribe({
       next: () => {
@@ -648,14 +649,14 @@ export class TaskDetail implements OnInit {
   copyKey(k: string) {
     navigator.clipboard?.writeText(k).then(() => this.toast.ok('شناسه تسک کپی شد.'), () => {});
   }
-  remove() {
+  async remove() {
     // The super admin purges the task together with its subtasks and uploaded files;
     // for everyone else the server refuses when work is already recorded on it.
     const purge = this.auth.is('super_admin');
     const msg = purge
       ? `تسک «${this.d().task.title}» با همه زیرتسک‌ها و فایل‌های پیوستش برای همیشه حذف شود؟ این کار برگشت‌پذیر نیست.`
       : 'این تسک حذف شود؟';
-    if (!confirm(msg)) return;
+    if (!await this.dialog.confirm(msg, { title: purge ? 'تخلیهٔ تسک' : 'حذف تسک', okText: purge ? 'حذف دائمی' : 'حذف' })) return;
     this.api.delete(`tasks/${this.key}`).subscribe({
       next: (r: any) => {
         this.toast.ok(r?.detail || 'تسک حذف شد.');

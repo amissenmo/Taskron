@@ -32,6 +32,12 @@ func (s *Server) registerRoutes() {
 	s.route(POST, "/notifications/read", "notifications", "خواندن اعلان‌ها", All, s.notificationsRead)
 	s.route(DELETE, "/my-messages/{kind}/{id}", "notifications", "حذف پیام از نمای کاربر", All, s.dismissUserMessage)
 
+	// trash & soft-delete
+	s.route(GET, "/trash", "system", "سطل زباله محدود", All, s.trashList)
+	s.route(POST, "/trash/{kind}/{id}/restore", "system", "بازیابی از سطل زباله", All, s.trashRestore)
+	s.route(POST, "/trash/{kind}/{id}/purge", "system", "حذف دائمی از سطل زباله", OnlySA, s.trashPurge)
+	s.route(POST, "/letters/{id}/archive", "letters", "آرشیو نامه", Staff, s.letterArchive)
+
 	// organization
 	s.route(GET, "/orgs", "orgs", "فهرست سازمان‌ها", OnlySA, s.orgList, exports)
 	s.route(POST, "/orgs", "orgs", "ایجاد سازمان", OnlySA, s.orgSave, sample(`{"name": "سازمان جدید", "seat_limit": 50}`))

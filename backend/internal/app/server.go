@@ -277,6 +277,16 @@ func (s *Server) mountStatic(r chi.Router) {
 	dir := s.Cfg.WebDir
 	index := filepath.Join(dir, "index.html")
 	fs := http.FileServer(http.Dir(dir))
+	r.Get("/robots.txt", func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		_, _ = w.Write([]byte("User-agent: *\nAllow: /login\nDisallow: /api/\nDisallow: /admin/\nSitemap: https://taskron.ir/sitemap.xml\n"))
+	})
+	r.Get("/sitemap.xml", func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://taskron.ir/</loc></url><url><loc>https://taskron.ir/login</loc></url></urlset>`))
+	})
 	r.Get("/*", func(w http.ResponseWriter, req *http.Request) {
 		if _, err := os.Stat(index); err != nil {
 			writeJSON(w, 200, H{"service": "crm-api", "detail": "فرانت‌اند ساخته نشده است؛ API روی /api در دسترس است."})

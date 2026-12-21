@@ -401,6 +401,14 @@ func (s *Server) buildUserReport(ctx context.Context) (subject, textBody, htmlBo
 	dbQueryRow(ctx, s.DB, `SELECT (SELECT count(*) FROM tasks), (SELECT count(*) FROM tasks WHERE status NOT IN ('done','rejected')),
 		(SELECT count(*) FROM tickets WHERE status NOT IN ('closed')), (SELECT count(*) FROM mails), (SELECT count(*) FROM letters)`).
 		Scan(&taskTotal, &taskOpen, &ticketOpen, &mailTotal, &letterTotal)
+	taskStatuses, _ := s.list(ctx, `SELECT status, count(*) AS n FROM tasks GROUP BY status ORDER BY n DESC`)
+	statusChanges, _ := s.list(ctx, `SELECT t.task_key, t.title, COALESCE(u.full_name, u.username, 'سیستم') AS user_name,
+		h.old_value, h.new_value, h.created_at
+		FROM task_history h
+		JOIN tasks t ON t.id = h.task_id
+		LEFT JOIN users u ON u.id = h.user_id
+		WHERE h.field = 'status' AND h.created_at >= DATE_SUB(NOW(), INTERVAL 3 HOUR)
+		ORDER BY h.created_at DESC LIMIT 30`)
 
 	subject = fmt.Sprintf("گزارش سه‌ساعته کاربران Taskron — %s", JDateTime(now))
 	var t strings.Builder
@@ -421,6 +429,31 @@ func (s *Server) buildUserReport(ctx context.Context) (subject, textBody, htmlBo
 	}
 	t.WriteString("\nفعالیت پلتفرم:\n")
 	fmt.Fprintf(&t, "- تسک‌ها: %d (باز: %d)\n- تیکت‌های باز: %d\n- پیام‌ها: %d\n- نامه‌ها: %d\n", taskTotal, taskOpen, ticketOpen, mailTotal, letterTotal)
+	t.WriteString("\nوضعیت فعلی تسک‌ها:\n")
+	for _, ts := range taskStatuses {
+		st := fmt.Sprint(ts["status"])
+		label := TaskStatusLabels[st]
+		if label == "" {
+			label = st
+		}
+		fmt.Fprintf(&t, "- %s: %d\n", label, mapNum(ts["n"]))
+	}
+	t.WriteString("\nتغییر وضعیت‌های ۳ ساعت اخیر:\n")
+	if len(statusChanges) == 0 {
+		t.WriteString("- تغییری ثبت نشده است.\n")
+	} else {
+		for _, ch := range statusChanges {
+			oldL := TaskStatusLabels[fmt.Sprint(ch["old_value"])]
+			if oldL == "" {
+				oldL = fmt.Sprint(ch["old_value"])
+			}
+			newL := TaskStatusLabels[fmt.Sprint(ch["new_value"])]
+			if newL == "" {
+				newL = fmt.Sprint(ch["new_value"])
+			}
+			fmt.Fprintf(&t, "- %s (%s): %s ← %s توسط %s (%s)\n", fmt.Sprint(ch["task_key"]), fmt.Sprint(ch["title"]), oldL, newL, fmt.Sprint(ch["user_name"]), fmt.Sprint(ch["created_at"]))
+		}
+	}
 
 	var h strings.Builder
 	h.WriteString(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"></head><body style="margin:0;padding:24px;background:#f4f6f9;font-family:Tahoma,Vazirmatn,sans-serif;color:#1f2937">`)
@@ -463,6 +496,34 @@ func (s *Server) buildUserReport(ctx context.Context) (subject, textBody, htmlBo
 		{"پیام‌ها", strconv.FormatInt(mailTotal, 10)},
 		{"نامه‌ها", strconv.FormatInt(letterTotal, 10)},
 	})
+	statusRows := make([][2]string, 0, len(taskStatuses))
+	for _, ts := range taskStatuses {
+		st := fmt.Sprint(ts["status"])
+		label := TaskStatusLabels[st]
+		if label == "" {
+			label = st
+		}
+		statusRows = append(statusRows, [2]string{label, strconv.FormatInt(mapNum(ts["n"]), 10)})
+	}
+	table("وضعیت فعلی تسک‌ها", [2]string{"وضعیت", "تعداد"}, statusRows)
+	changeRows := make([][2]string, 0, len(statusChanges))
+	for _, ch := range statusChanges {
+		oldL := TaskStatusLabels[fmt.Sprint(ch["old_value"])]
+		if oldL == "" {
+			oldL = fmt.Sprint(ch["old_value"])
+		}
+		newL := TaskStatusLabels[fmt.Sprint(ch["new_value"])]
+		if newL == "" {
+			newL = fmt.Sprint(ch["new_value"])
+		}
+		key := fmt.Sprintf("%s — %s", fmt.Sprint(ch["task_key"]), fmt.Sprint(ch["title"]))
+		val := fmt.Sprintf("%s ← %s · توسط %s (%s)", oldL, newL, fmt.Sprint(ch["user_name"]), fmt.Sprint(ch["created_at"]))
+		changeRows = append(changeRows, [2]string{key, val})
+	}
+	if len(changeRows) == 0 {
+		changeRows = append(changeRows, [2]string{"—", "در ۳ ساعت اخیر تغییر وضعیتی ثبت نشده است."})
+	}
+	table("تغییر وضعیت‌های ۳ ساعت اخیر", [2]string{"تسک", "جزئیات تغییر"}, changeRows)
 	recentRows := make([][2]string, 0, len(recent))
 	for _, u := range recent {
 		role := fmt.Sprint(u["role"])

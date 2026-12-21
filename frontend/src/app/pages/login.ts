@@ -56,6 +56,10 @@ import { AuthService } from '../core/auth.service';
       </form>
 
       <p class="login-note">تمامی فعالیت‌ها در این سامانه ثبت و پایش می‌شود.</p>
+      <div class="d-flex justify-content-center gap-3 flex-wrap small text-muted mt-2 pt-2 border-top">
+        <span><i class="bi bi-headset ms-1"></i>پشتیبانی: مدیر سازمان</span>
+        <span><i class="bi bi-shield-check ms-1"></i>حریم خصوصی و قوانین سازمانی</span>
+      </div>
     </div>
   </section>
 </div>`,
