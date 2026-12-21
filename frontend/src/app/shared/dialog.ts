@@ -60,13 +60,33 @@ import { DialogService } from '../core/dialog.service';
     .dlg-card {
       width: 100%;
       max-width: 460px;
-      background: var(--bs-body-bg, #ffffff);
-      color: var(--bs-body-color, #0f172a);
-      border: 1px solid var(--bs-border-color, rgba(148, 163, 184, 0.35));
+      background: var(--card, var(--surface, var(--bs-body-bg, #ffffff)));
+      color: var(--ink, var(--text, var(--bs-body-color, #0f172a)));
+      border: 1px solid var(--line, var(--bs-border-color, rgba(148, 163, 184, 0.35)));
       border-radius: 14px;
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
       overflow: hidden;
       font-family: inherit;
+    }
+    :host-context([data-theme="dark"]) .dlg-card,
+    :host-context(.dark) .dlg-card,
+    :host-context([data-bs-theme="dark"]) .dlg-card {
+      background: #162133;
+      color: #e5edf8;
+      border-color: rgba(148, 163, 184, 0.22);
+    }
+    :host-context([data-theme="dark"]) .dlg-head,
+    :host-context([data-theme="dark"]) .dlg-foot,
+    :host-context(.dark) .dlg-head,
+    :host-context(.dark) .dlg-foot,
+    :host-context([data-bs-theme="dark"]) .dlg-head,
+    :host-context([data-bs-theme="dark"]) .dlg-foot {
+      border-color: rgba(148, 163, 184, 0.18);
+    }
+    :host-context([data-theme="dark"]) .btn-close,
+    :host-context(.dark) .btn-close,
+    :host-context([data-bs-theme="dark"]) .btn-close {
+      filter: invert(1) grayscale(100%) brightness(200%);
     }
     .dlg-head {
       display: flex;
