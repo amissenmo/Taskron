@@ -753,8 +753,8 @@ export class ApiExplorer implements OnInit {
 <app-modal [title]="cm === 'knowledge' ? 'آیتم‌های دانش' : cm === 'suggestions' ? 'جزئیات پیشنهادها' : cm === 'satisfaction' ? 'رضایت از پاسخ‌ها' : 'مشخصات موتور پاسخ'" (close)="cardModal.set(null)">
   @if (cm === 'knowledge') {
     <div class="small text-muted mb-2">مجموع: {{ stats()?.stats?.knowledge | fa }} آیتم ({{ stats()?.stats?.learned | fa }} مورد از بازخورد کاربران)</div>
-    <div class="list-group list-group-flush small">
-      @for (k of data()?.results || []; track k.id) {
+    <div class="list-group list-group-flush small" style="max-height:55vh;overflow-y:auto">
+      @for (k of knowledgeModalItems(); track k.id) {
         <button type="button" class="list-group-item list-group-item-action text-start d-flex justify-content-between align-items-center gap-2" (click)="cardModal.set(null); openForm(k)">
           <div><div class="fw-bold">{{ k.title }}</div><div class="text-muted text-truncate" style="max-width:420px">{{ k.solution }}</div></div>
           <span class="badge text-bg-light border text-nowrap">{{ k.source_label }}</span>
@@ -767,7 +767,7 @@ export class ApiExplorer implements OnInit {
       <div class="col-6"><div class="card card-body py-2 text-center"><div class="small text-muted">۷ روز اخیر</div><div class="fs-4 fw-bold text-primary">{{ stats()?.stats?.suggestions_week | fa }}</div></div></div>
     </div>
     <div class="small text-muted mb-2">آخرین پرسش‌ها و بازخوردهای ثبت‌شده:</div>
-    <div class="list-group list-group-flush small">
+    <div class="list-group list-group-flush small" style="max-height:50vh;overflow-y:auto">
       @for (f of stats()?.recent_feedback || []; track $index) {
         <button type="button" class="list-group-item list-group-item-action text-start" (click)="cardModal.set(null); openFeedback(f)">
           <b>{{ f.user }}</b> · {{ f.query }} <span class="text-muted">{{ f.created_at | fa }}</span>
@@ -780,7 +780,7 @@ export class ApiExplorer implements OnInit {
       <div class="col-4"><div class="card card-body py-2 text-center"><div class="small text-muted">لایک</div><div class="fs-5 fw-bold text-success">{{ stats()?.stats?.likes | fa }}</div></div></div>
       <div class="col-4"><div class="card card-body py-2 text-center"><div class="small text-muted">دیسلایک</div><div class="fs-5 fw-bold text-danger">{{ stats()?.stats?.dislikes | fa }}</div></div></div>
     </div>
-    <div class="list-group list-group-flush small">
+    <div class="list-group list-group-flush small" style="max-height:50vh;overflow-y:auto">
       @for (f of stats()?.recent_feedback || []; track $index) {
         <button type="button" class="list-group-item list-group-item-action text-start" (click)="cardModal.set(null); openFeedback(f)">
           <i class="bi ms-1" [class.bi-hand-thumbs-up-fill]="f.vote === 1" [class.text-success]="f.vote === 1" [class.bi-hand-thumbs-down-fill]="f.vote === -1" [class.text-danger]="f.vote === -1"></i>
@@ -802,11 +802,14 @@ export class AgentConsole implements OnInit {
   private api = inject(ApiService); private dialog = inject(DialogService); private toast = inject(ToastService); private auth = inject(AuthService); private http = inject(HttpClient);
   stats = signal<any>(null); data = signal<any>(null); f: any = { q: '', source: '', inactive: false, org: '' }; form: any = null; fb: any = null;
   cardModal = signal<'knowledge' | 'suggestions' | 'satisfaction' | 'engine' | null>(null);
+  knowledgeModalItems = signal<any[]>([]);
   openFeedback(f: any) { this.fb = f; }
   openCard(kind: 'knowledge' | 'suggestions' | 'satisfaction' | 'engine') {
-    if (kind === 'knowledge' && !this.data()) {
-      if (this.f.org === '') this.f.org = '0';
-      this.load(1);
+    if (kind === 'knowledge') {
+      this.api.get('agent/knowledge', { inactive: 1, page: 1 }).subscribe({
+        next: (r: any) => this.knowledgeModalItems.set(r?.results || []),
+        error: () => this.knowledgeModalItems.set(this.data()?.results || []),
+      });
     }
     this.cardModal.set(kind);
   }
