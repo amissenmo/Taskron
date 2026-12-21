@@ -692,7 +692,7 @@ export class ApiExplorer implements OnInit {
   @for (k of data()?.results; track k.id) {<tr [class.text-muted]="!k.active"><td><b>{{ k.title }}</b><div class="small text-muted text-truncate" style="max-width:520px">{{ k.solution }}</div></td>
     @if (isSA) {<td class="small">{{ k.org || 'مشترک' }}</td>}<td class="small">{{ k.category }}</td>
     <td class="small">{{ k.source_label }} {{ k.source_ref }}<br><span class="text-muted">{{ k.author }}</span></td><td>{{ k.likes | fa }}</td><td>{{ k.dislikes | fa }}</td><td>{{ k.uses | fa }}</td>
-    <td><button class="btn btn-sm btn-light" (click)="openForm(k)"><i class="bi bi-pencil"></i></button></td></tr>}
+    <td class="text-nowrap"><button class="btn btn-sm btn-light" title="ویرایش" (click)="openForm(k)"><i class="bi bi-pencil"></i></button>@if (isSA) {<button class="btn btn-sm btn-outline-danger me-1" title="حذف دانش" (click)="removeKnowledge(k)"><i class="bi bi-trash"></i></button>}</td></tr>}
   @empty {<tr><td colspan="8" class="text-center text-muted py-4">برای این سازمان دانشی ثبت نشده است.</td></tr>}
 </tbody></table><app-pager [page]="data()?.page" [pages]="data()?.pages" [count]="data()?.count" (go)="load($event)" /></div>
 }

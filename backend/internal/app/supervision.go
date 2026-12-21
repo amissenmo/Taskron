@@ -107,10 +107,25 @@ func (s *Server) letterCreate(w http.ResponseWriter, r *http.Request, u *User) e
 	y, _, _ := ToJalali(time.Now())
 	number := fmt.Sprintf("%d/ن/%05d", y, id)
 	dbExec(ctx, s.DB, `UPDATE letters SET number=?/*$2*/ WHERE id=?/*$1*/`, id, number)
-	// Only notify the chosen reviewer (incoming only; never notify the sender).
+	// Notify the chosen reviewer and any active super admin (never notify the sender).
+	detail := fmt.Sprintf("/letters/%d", id)
+	msg := fmt.Sprintf("نامه جدید %s از %s: %s", number, u.FullName, strings.TrimSpace(in.Title))
 	if in.ReviewerID > 0 && in.ReviewerID != u.ID {
-		detail := fmt.Sprintf("/letters/%d", id)
-		s.notify(ctx, in.ReviewerID, fmt.Sprintf("نامه جدید %s از %s: %s", number, u.FullName, strings.TrimSpace(in.Title)), detail)
+		s.notify(ctx, in.ReviewerID, msg, detail)
+	}
+	if rows, err := s.list(ctx, `SELECT id FROM users WHERE role='super_admin' AND active`); err == nil {
+		for _, row := range rows {
+			var sid int64
+			switch v := row["id"].(type) {
+			case int64:
+				sid = v
+			case int:
+				sid = int64(v)
+			}
+			if sid > 0 && sid != u.ID && sid != in.ReviewerID {
+				s.notify(ctx, sid, msg, detail)
+			}
+		}
 	}
 	s.emailLetterDetails(id)
 	writeJSON(w, 201, H{"id": id, "number": number})

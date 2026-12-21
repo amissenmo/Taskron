@@ -607,6 +607,7 @@ func (s *Server) agentStats(w http.ResponseWriter, r *http.Request, u *User) err
 
 func (s *Server) knowledgeList(w http.ResponseWriter, r *http.Request, u *User) error {
 	wh := &Where{}
+	wh.Add("k.deleted_at IS NULL")
 	if u.Is(SA) {
 		// the super admin browses one organization at a time so huge knowledge bases stay fast
 		if v := q(r, "org"); v == "0" {
@@ -868,14 +869,14 @@ func (s *Server) knowledgeDelete(w http.ResponseWriter, r *http.Request, u *User
 	}
 	ctx := r.Context()
 	var title string
-	if err := dbQueryRow(ctx, s.DB, `SELECT title FROM agent_knowledge WHERE id=?/*$1*/`, id).Scan(&title); err != nil {
+	if err := dbQueryRow(ctx, s.DB, `SELECT title FROM knowledge WHERE id=?/*$1*/ AND deleted_at IS NULL`, id).Scan(&title); err != nil {
 		return ErrNotFound
 	}
-	if _, err := dbExec(ctx, s.DB, `DELETE FROM agent_knowledge WHERE id=?/*$1*/`, id); err != nil {
+	if _, err := dbExec(ctx, s.DB, `UPDATE knowledge SET active=FALSE, deleted_at=NOW(), deleted_by=?/*$1*/ WHERE id=?/*$2*/`, u.ID, id); err != nil {
 		return err
 	}
-	s.audit(r, u, "agent", "حذف دانش ایجنت", "knowledge", fmt.Sprint(id), title)
-	writeJSON(w, 200, H{"ok": true, "detail": "آیتم دانش حذف شد."})
+	s.audit(r, u, "agent", "انتقال دانش به سطل زباله", "knowledge", fmt.Sprint(id), title)
+	writeJSON(w, 200, H{"ok": true, "detail": "آیتم دانش به سطل زباله منتقل شد."})
 	return nil
 }
 

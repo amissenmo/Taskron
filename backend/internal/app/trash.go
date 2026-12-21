@@ -16,6 +16,8 @@ func trashTable(kind string) (table, labelCol, refCol string, ok bool) {
 		return "tickets", "subject", "number", true
 	case "project":
 		return "projects", "name", "key", true
+	case "knowledge":
+		return "knowledge", "title", "category", true
 	default:
 		return "", "", "", false
 	}
@@ -56,6 +58,14 @@ func (s *Server) trashList(w http.ResponseWriter, r *http.Request, u *User) erro
 				GREATEST(0, ?/*$1*/ - DATEDIFF(NOW(), p.deleted_at)) AS days_left
 				FROM projects p LEFT JOIN users du ON du.id = p.deleted_by
 				WHERE p.deleted_at IS NOT NULL`,
+		},
+		{
+			kind: "knowledge",
+			query: `SELECT 'knowledge' AS kind, k.id, CONCAT('K-', k.id) AS ref, k.title AS label, COALESCE(k.org_id, 0) AS org_id, k.deleted_at, k.deleted_by,
+				COALESCE(du.full_name, du.username, '') AS deleted_by_name,
+				GREATEST(0, ?/*$1*/ - DATEDIFF(NOW(), k.deleted_at)) AS days_left
+				FROM knowledge k LEFT JOIN users du ON du.id = k.deleted_by
+				WHERE k.deleted_at IS NOT NULL`,
 		},
 	}
 
@@ -178,8 +188,14 @@ func (s *Server) trashRestore(w http.ResponseWriter, r *http.Request, u *User) e
 	if err := dbQueryRow(ctx, s.DB, fmt.Sprintf("SELECT %s FROM %s WHERE %s", labelCol, table, wh.SQL()), wh.Args...).Scan(&label); err != nil {
 		return ErrNotFound
 	}
-	if _, err := dbExec(ctx, s.DB, fmt.Sprintf("UPDATE %s SET deleted_at=NULL, deleted_by=NULL WHERE id=?/*$1*/", table), id); err != nil {
-		return err
+	if kind == "knowledge" {
+		if _, err := dbExec(ctx, s.DB, "UPDATE knowledge SET active=TRUE, deleted_at=NULL, deleted_by=NULL WHERE id=?/*$1*/", id); err != nil {
+			return err
+		}
+	} else {
+		if _, err := dbExec(ctx, s.DB, fmt.Sprintf("UPDATE %s SET deleted_at=NULL, deleted_by=NULL WHERE id=?/*$1*/", table), id); err != nil {
+			return err
+		}
 	}
 	s.audit(r, u, kind, "بازیابی از سطل زباله", kind, fmt.Sprint(id), label)
 	writeJSON(w, 200, H{"ok": true, "detail": "مورد با موفقیت بازیابی شد."})
