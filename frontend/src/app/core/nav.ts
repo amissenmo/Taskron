@@ -15,6 +15,7 @@ export const MENU: NavSection[] = [
     { label: 'کارتابل تسک‌های من', icon: 'inbox', link: '/tasks', query: { mine: 'inbox' }, count: 'inbox' },
     { label: 'پیام‌ها و ایمیل', icon: 'envelope', link: '/mail', perm: 'mail', count: 'mail' },
     { label: 'اعلان‌ها', icon: 'bell', link: '/notifications', count: 'notifications' },
+    { label: 'سطل زباله', icon: 'trash3', link: '/trash' },
   ] },
   { title: 'کار و پروژه', items: [
     { label: 'جستجوی پیشرفته تسک‌ها', icon: 'search', link: '/tasks' },

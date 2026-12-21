@@ -50,6 +50,7 @@ export const routes: Routes = [
       { path: 'admin/api', loadComponent: () => import('./pages/admin').then(m => m.ApiExplorer), title: 'API', ...page('api_explorer') },
       { path: 'admin/agent', loadComponent: () => import('./pages/admin').then(m => m.AgentConsole), title: 'کنسول ایجنت', ...page('agent_console') },
       { path: 'notifications', loadComponent: () => import('./pages/admin').then(m => m.Notifications), title: 'اعلان‌ها' },
+      { path: 'trash', loadComponent: () => import('./pages/trash').then(m => m.Trash), title: 'سطل زباله' },
       { path: 'profile', loadComponent: () => import('./pages/admin').then(m => m.Profile), title: 'پروفایل' },
       { path: '**', loadComponent: () => import('./pages/not-found').then(m => m.NotFound), title: 'صفحه پیدا نشد' },
     ],
