@@ -36,6 +36,36 @@ import { Loading } from '../shared/ui';
 @if (loading()) {
   <app-loading />
 } @else {
+  <div class="card mb-2">
+    <div class="card-body py-2">
+      <div class="row g-2 align-items-center">
+        <div class="col-md-6">
+          <div class="input-group input-group-sm">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input type="text" class="form-control" [ngModel]="q()" (ngModelChange)="q.set($event)" placeholder="جستجو بر اساس عنوان، شناسه یا نام حذف‌کننده...">
+            @if (q()) {
+              <button type="button" class="btn btn-outline-secondary" (click)="q.set('')" aria-label="پاک کردن جستجو"><i class="bi bi-x-lg"></i></button>
+            }
+          </div>
+        </div>
+        <div class="col-md-3">
+          <select class="form-select form-select-sm" [ngModel]="kindFilter()" (ngModelChange)="kindFilter.set($event)">
+            <option value="">همه نوع‌ها</option>
+            <option value="task">تسک</option>
+            <option value="ticket">تیکت</option>
+            <option value="project">پروژه</option>
+            <option value="letter">نامه</option>
+            <option value="mail">پیام</option>
+            <option value="notification">اعلان</option>
+            <option value="knowledge">دانش</option>
+          </select>
+        </div>
+        <div class="col-md-3 text-md-start small text-muted">
+          نمایش {{ filteredItems().length | fa }} از {{ items().length | fa }} مورد
+        </div>
+      </div>
+    </div>
+  </div>
   <div class="card">
     <div class="table-responsive">
       <table class="table table-hover mb-0 align-middle">
@@ -54,7 +84,7 @@ import { Loading } from '../shared/ui';
           </tr>
         </thead>
         <tbody>
-          @for (it of items(); track keyOf(it)) {
+          @for (it of filteredItems(); track keyOf(it)) {
             <tr>
               <td>
                 <input type="checkbox" class="form-check-input" [checked]="selected().has(keyOf(it))" (change)="toggle(it)" [attr.aria-label]="'انتخاب ' + it.ref">
@@ -105,8 +135,24 @@ export class Trash implements OnInit {
   items = signal<any[]>([]);
   retentionDays = signal(30);
   selected = signal<Set<string>>(new Set());
+  q = signal('');
+  kindFilter = signal('');
 
-  allSelected = computed(() => this.items().length > 0 && this.items().every(it => this.selected().has(this.keyOf(it))));
+  filteredItems = computed(() => {
+    const query = this.q().trim().toLowerCase();
+    const kf = this.kindFilter();
+    return this.items().filter(it => {
+      if (kf && it.kind !== kf) return false;
+      if (!query) return true;
+      const hay = `${it.label || ''} ${it.ref || ''} ${it.deleted_by_name || ''} ${this.kindLabel(it.kind)}`.toLowerCase();
+      return hay.includes(query);
+    });
+  });
+
+  allSelected = computed(() => {
+    const list = this.filteredItems();
+    return list.length > 0 && list.every(it => this.selected().has(this.keyOf(it)));
+  });
 
   ngOnInit() { this.load(); }
 
@@ -119,6 +165,7 @@ export class Trash implements OnInit {
       : k === 'mail' ? 'پیام'
       : k === 'notification' ? 'اعلان'
       : k === 'letter' ? 'نامه'
+      : k === 'knowledge' ? 'دانش'
       : k;
   }
 
@@ -133,7 +180,7 @@ export class Trash implements OnInit {
     if (this.allSelected()) {
       this.selected.set(new Set());
     } else {
-      this.selected.set(new Set(this.items().map(it => this.keyOf(it))));
+      this.selected.set(new Set(this.filteredItems().map(it => this.keyOf(it))));
     }
   }
 
