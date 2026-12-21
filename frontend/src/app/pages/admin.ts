@@ -712,8 +712,8 @@ export class ApiExplorer implements OnInit {
   <hr class="my-4">
   <div class="upload-box">
     <div class="fw-bold small mb-2"><i class="bi bi-file-earmark-arrow-up ms-1"></i>بارگذاری فایل دانش</div>
-    <input type="file" class="form-control form-control-sm" accept=".csv,.tsv,.txt,.md" (change)="pickFile($event)">
-    <div class="hint mt-1">CSV با ستون‌های title, problem, solution, category — یا فایل متنی که هر بخش آن با یک خط خالی جدا شده و خط اول هر بخش عنوان است.</div>
+    <input type="file" class="form-control form-control-sm" (change)="pickFile($event)">
+    <div class="hint mt-1">هر نوع فایل متنی/سند قابل بارگذاری است (CSV با ستون‌های title, problem, solution, category یا متن آزاد).</div>
     @if (isSA) {<label class="form-label small mt-2">سازمان مقصد فایل</label>
       <select class="form-select form-select-sm mb-2" [(ngModel)]="upOrg"><option value="">دانش مشترک</option>@for (o of orgs; track o.id) {<option [value]="o.id">{{ o.name }}</option>}</select>}
     <button class="btn btn-sm btn-outline-primary mt-2" [disabled]="!file || uploading()" (click)="upload()">
