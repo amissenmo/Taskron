@@ -858,6 +858,27 @@ func parseKnowledgeFile(name string, data []byte) []knowledgeItem {
 }
 
 // POST /agent/knowledge/upload (multipart: file, category, org_id)
+func (s *Server) knowledgeDelete(w http.ResponseWriter, r *http.Request, u *User) error {
+	if !u.Is(SA) {
+		return ErrForbidden
+	}
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	var title string
+	if err := dbQueryRow(ctx, s.DB, `SELECT title FROM agent_knowledge WHERE id=?/*$1*/`, id).Scan(&title); err != nil {
+		return ErrNotFound
+	}
+	if _, err := dbExec(ctx, s.DB, `DELETE FROM agent_knowledge WHERE id=?/*$1*/`, id); err != nil {
+		return err
+	}
+	s.audit(r, u, "agent", "حذف دانش ایجنت", "knowledge", fmt.Sprint(id), title)
+	writeJSON(w, 200, H{"ok": true, "detail": "آیتم دانش حذف شد."})
+	return nil
+}
+
 func (s *Server) knowledgeUpload(w http.ResponseWriter, r *http.Request, u *User) error {
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 	if err := r.ParseMultipartForm(8 << 20); err != nil {

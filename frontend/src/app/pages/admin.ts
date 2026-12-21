@@ -706,7 +706,12 @@ export class ApiExplorer implements OnInit {
     <div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="kg" [(ngModel)]="form.global"><label class="form-check-label" for="kg">مشترک برای همه سازمان‌ها</label></div>
     @if (!form.global) {<label class="form-label">سازمان</label><select class="form-select mb-2" [(ngModel)]="form.org_id"><option [ngValue]="0">— انتخاب سازمان —</option>@for (o of orgs; track o.id) {<option [ngValue]="o.id">{{ o.name }}</option>}</select>}
   }
-  <button class="btn btn-primary" (click)="save()">ذخیره</button>
+  <div class="d-flex gap-2 align-items-center">
+    <button class="btn btn-primary" (click)="save()">ذخیره</button>
+    @if (form.id && isSA) {
+      <button type="button" class="btn btn-outline-danger me-auto" (click)="removeKnowledge(form)"><i class="bi bi-trash ms-1"></i>حذف دانش</button>
+    }
+  </div>
 
   @if (!form.id) {
   <hr class="my-4">
@@ -826,6 +831,23 @@ export class AgentConsole implements OnInit {
   onOrgChange() { if (this.f.org === '') { this.data.set(null); return; } this.load(1); this.loadStats(); }
   loadStats() { this.api.get('agent/stats', { org: this.f.org }).subscribe({ next: s => this.stats.set(s), error: () => {} }); }
   load(p: number) { this.api.get('agent/knowledge', { ...this.f, inactive: this.f.inactive ? 1 : '', page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
+  async removeKnowledge(k: any) {
+    if (!k?.id) return;
+    const ok = await this.dialog.confirm(`آیتم دانش «${k.title}» از پایگاه دانش ایجنت حذف شود؟`, {
+      title: 'حذف دانش ایجنت',
+      okText: 'حذف',
+    });
+    if (!ok) return;
+    this.api.delete(`agent/knowledge/${k.id}`).subscribe({
+      next: (r: any) => {
+        this.toast.ok(r?.detail || 'آیتم دانش حذف شد.');
+        this.form = null;
+        this.loadStats();
+        if (this.data()) this.load(this.data()?.page || 1);
+      },
+      error: e => this.toast.error(e),
+    });
+  }
   openForm(k?: any) {
     this.file = null; this.upOrg = '';
     this.form = k

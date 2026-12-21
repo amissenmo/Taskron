@@ -149,4 +149,5 @@ func (s *Server) registerRoutes() {
 	s.route(POST, "/agent/knowledge", "agent", "افزودن دانش", []string{SA, OM, SV}, s.knowledgeSave, sample(`{"title": "...", "problem": "...", "solution": "...", "category": "پرداخت"}`))
 	s.route(POST, "/agent/knowledge/upload", "agent", "بارگذاری فایل دانش", []string{SA, OM, SV}, s.knowledgeUpload)
 	s.route(PATCH, "/agent/knowledge/{id}", "agent", "ویرایش دانش", []string{SA, OM, SV}, s.knowledgeSave)
+	s.route(DELETE, "/agent/knowledge/{id}", "agent", "حذف دانش", OnlySA, s.knowledgeDelete)
 }
