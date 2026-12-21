@@ -225,9 +225,9 @@ export class TicketDetail implements OnInit {
 @if (form) {<app-modal title="پیام جدید" (close)="form = null">
   @if (err) {<div class="alert alert-danger py-2 small">{{ err }}</div>}
   <label class="form-label">گیرنده</label><select class="form-select mb-2" [(ngModel)]="form.to_id"><option [ngValue]="0">انتخاب کنید</option>@for (p of people; track p.id) {<option [ngValue]="p.id">{{ p.name }} · {{ p.role_label }}</option>}</select><app-ferr [errors]="errors" name="to_id" />
-  <label class="form-label mt-2">موضوع</label><input class="form-control mb-2" [(ngModel)]="form.subject">
-  <label class="form-label">متن</label><textarea class="form-control mb-3" rows="7" [(ngModel)]="form.body"></textarea>
-  <button class="btn btn-primary" (click)="sendMail()">ارسال</button></app-modal>}`,
+  <label class="form-label mt-2">موضوع <span class="text-danger">*</span></label><input class="form-control mb-1" [(ngModel)]="form.subject"><app-ferr [errors]="errors" name="subject" />
+  <label class="form-label mt-2">متن <span class="text-danger">*</span></label><textarea class="form-control mb-1" rows="7" [(ngModel)]="form.body"></textarea><app-ferr [errors]="errors" name="body" />
+  <div class="mt-3"><button class="btn btn-primary" (click)="sendMail()">ارسال</button></div></app-modal>}`,
 })
 export class Mail implements OnInit {
   private api = inject(ApiService); private toast = inject(ToastService); private route = inject(ActivatedRoute);
@@ -260,6 +260,16 @@ export class Mail implements OnInit {
       : { to_id: 0, subject: '', body: '' };
   }
   sendMail() {
+    this.errors = null; this.err = '';
+    const errs: any = {};
+    if (!this.form.to_id) errs.to_id = ['گیرنده را انتخاب کنید.'];
+    if (!String(this.form.subject || '').trim()) errs.subject = ['موضوع پیام الزامی است.'];
+    if (!String(this.form.body || '').trim()) errs.body = ['متن پیام الزامی است.'];
+    if (Object.keys(errs).length) {
+      this.errors = errs;
+      this.err = 'لطفاً فیلدهای الزامی را تکمیل کنید.';
+      return;
+    }
     this.api.post('mail', this.form).subscribe({
       next: () => { this.toast.ok('پیام ارسال شد.'); this.form = null; this.load(1); },
       error: e => { this.errors = e.error?.errors; this.err = e.error?.detail; },
