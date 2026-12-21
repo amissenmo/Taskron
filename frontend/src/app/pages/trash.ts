@@ -86,7 +86,13 @@ export class Trash implements OnInit {
   ngOnInit() { this.load(); }
 
   kindLabel(k: string): string {
-    return k === 'task' ? 'تسک' : k === 'ticket' ? 'تیکت' : k === 'project' ? 'پروژه' : k;
+    return k === 'task' ? 'تسک'
+      : k === 'ticket' ? 'تیکت'
+      : k === 'project' ? 'پروژه'
+      : k === 'mail' ? 'پیام'
+      : k === 'notification' ? 'اعلان'
+      : k === 'letter' ? 'نامه'
+      : k;
   }
 
   load() {

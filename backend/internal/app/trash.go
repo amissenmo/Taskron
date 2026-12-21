@@ -79,22 +79,91 @@ func (s *Server) trashList(w http.ResponseWriter, r *http.Request, u *User) erro
 		items = append(items, rows...)
 	}
 
+	// Include dismissed user messages (mail, notification, letter) from user_message_dismissals.
+	msgQueries := []struct {
+		query string
+	}{
+		{
+			query: `SELECT 'notification' AS kind, n.id, CONCAT('N-', n.id) AS ref, n.text AS label, 0 AS org_id,
+				d.dismissed_at AS deleted_at, d.user_id AS deleted_by,
+				COALESCE(du.full_name, du.username, '') AS deleted_by_name,
+				GREATEST(0, ?/*$1*/ - DATEDIFF(NOW(), d.dismissed_at)) AS days_left
+				FROM user_message_dismissals d
+				JOIN notifications n ON n.id = d.message_id
+				LEFT JOIN users du ON du.id = d.user_id
+				WHERE d.kind = 'notification'`,
+		},
+		{
+			query: `SELECT 'mail' AS kind, m.id, CONCAT('M-', m.id) AS ref, m.subject AS label, 0 AS org_id,
+				d.dismissed_at AS deleted_at, d.user_id AS deleted_by,
+				COALESCE(du.full_name, du.username, '') AS deleted_by_name,
+				GREATEST(0, ?/*$1*/ - DATEDIFF(NOW(), d.dismissed_at)) AS days_left
+				FROM user_message_dismissals d
+				JOIN mails m ON m.id = d.message_id
+				LEFT JOIN users du ON du.id = d.user_id
+				WHERE d.kind = 'mail'`,
+		},
+		{
+			query: `SELECT 'letter' AS kind, l.id, l.number AS ref, l.title AS label, l.org_id,
+				d.dismissed_at AS deleted_at, d.user_id AS deleted_by,
+				COALESCE(du.full_name, du.username, '') AS deleted_by_name,
+				GREATEST(0, ?/*$1*/ - DATEDIFF(NOW(), d.dismissed_at)) AS days_left
+				FROM user_message_dismissals d
+				JOIN letters l ON l.id = d.message_id
+				LEFT JOIN users du ON du.id = d.user_id
+				WHERE d.kind = 'letter'`,
+		},
+	}
+	for _, mq := range msgQueries {
+		sqlQ := mq.query
+		args := []any{trashRetentionDays}
+		if !u.Is(SA) {
+			if u.Is(OM) {
+				sqlQ += " AND du.org_id=?/*$2*/"
+				args = append(args, u.OrgID)
+			} else {
+				sqlQ += " AND d.user_id=?/*$2*/"
+				args = append(args, u.ID)
+			}
+		}
+		sqlQ += " ORDER BY d.dismissed_at DESC LIMIT 100"
+		rows, err := s.list(ctx, sqlQ, args...)
+		if err != nil {
+			continue
+		}
+		items = append(items, rows...)
+	}
+
 	writeJSON(w, 200, H{"results": items, "retention_days": trashRetentionDays})
 	return nil
 }
 
-// trashRestore clears deleted_at/deleted_by on a soft-deleted record.
+// trashRestore clears deleted_at/deleted_by on a soft-deleted record or removes a dismissal.
 func (s *Server) trashRestore(w http.ResponseWriter, r *http.Request, u *User) error {
 	kind := r.PathValue("kind")
-	table, labelCol, _, ok := trashTable(kind)
-	if !ok {
-		return Bad("نوع مورد نامعتبر است.")
-	}
 	id, err := pathID(r, "id")
 	if err != nil {
 		return err
 	}
 	ctx := r.Context()
+	if kind == "notification" || kind == "mail" || kind == "letter" {
+		wh := &Where{}
+		wh.Add("kind=?", kind)
+		wh.Add("message_id=?", id)
+		if !u.Is(SA) {
+			wh.Add("user_id=?", u.ID)
+		}
+		if _, err := dbExec(ctx, s.DB, "DELETE FROM user_message_dismissals WHERE "+wh.SQL(), wh.Args...); err != nil {
+			return err
+		}
+		s.audit(r, u, kind, "بازیابی از سطل زباله", kind, fmt.Sprint(id), kind)
+		writeJSON(w, 200, H{"ok": true, "detail": "مورد با موفقیت بازیابی شد."})
+		return nil
+	}
+	table, labelCol, _, ok := trashTable(kind)
+	if !ok {
+		return Bad("نوع مورد نامعتبر است.")
+	}
 	wh := &Where{}
 	wh.Add("id=?", id)
 	wh.Add("deleted_at IS NOT NULL")
