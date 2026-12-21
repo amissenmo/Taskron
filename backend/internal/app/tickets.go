@@ -354,17 +354,23 @@ func (s *Server) ticketUpdate(w http.ResponseWriter, r *http.Request, u *User) e
 func (s *Server) mailList(w http.ResponseWriter, r *http.Request, u *User) error {
 	wh := &Where{}
 	box := q(r, "box")
-	switch box {
-	case "sent":
-		wh.Add("m.from_id=? AND NOT m.archived_by_sender", u.ID)
-	case "archive":
-		wh.Add("((m.to_id=? AND m.archived_by_recipient) OR (m.from_id=? AND m.archived_by_sender))", u.ID, u.ID)
-	default:
-		wh.Add("m.to_id=? AND NOT m.archived_by_recipient", u.ID)
+	qv := NormalizeFA(q(r, "q"))
+	if qv != "" || box == "all" {
+		wh.Add("(m.to_id=? OR m.from_id=?)", u.ID, u.ID)
+	} else {
+		switch box {
+		case "sent":
+			wh.Add("m.from_id=? AND NOT m.archived_by_sender", u.ID)
+		case "archive":
+			wh.Add("((m.to_id=? AND m.archived_by_recipient) OR (m.from_id=? AND m.archived_by_sender))", u.ID, u.ID)
+		default:
+			wh.Add("m.to_id=? AND NOT m.archived_by_recipient", u.ID)
+		}
 	}
 	wh.Add("NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=? AND d.kind='mail' AND d.message_id=m.id)", u.ID)
-	if v := NormalizeFA(q(r, "q")); v != "" {
-		wh.Add("(lower(m.subject) LIKE ? OR lower(m.body) LIKE ?)", "%"+v+"%", "%"+v+"%")
+	if qv != "" {
+		pat := "%" + qv + "%"
+		wh.Add("(lower(m.subject) LIKE ? OR lower(m.body) LIKE ? OR lower(COALESCE(f.full_name,'')) LIKE ? OR lower(COALESCE(t.full_name,'')) LIKE ?)", pat, pat, pat, pat)
 	}
 	res, err := s.page(r, `m.id, m.subject, left(m.body, 140) AS preview, m.read_at, m.created_at, m.ticket_id, f.full_name AS from_name, f.role AS from_role, t.full_name AS to_name`,
 		`FROM mails m LEFT JOIN users f ON f.id=m.from_id LEFT JOIN users t ON t.id=m.to_id WHERE `+wh.SQL(), "m.created_at DESC", wh.Args, 25)
