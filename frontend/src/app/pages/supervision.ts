@@ -18,7 +18,7 @@ import { Badge, ExcelButton, FieldError, Modal, Pager, Stars } from '../shared/u
 <div class="page-head"><div><h1>دفتر نامه‌ها</h1><div class="sub">{{ auth.can('letters_review') ? 'بررسی و پاسخ نامه‌های واحدها' : 'نامه‌های ارسالی شما' }}</div></div>
   <div class="d-flex gap-2"><app-excel path="letters" [params]="f" /><button class="btn btn-primary btn-sm" (click)="form = {title:'', body:'', kind:'request'}"><i class="bi bi-envelope-plus ms-1"></i>نامه جدید</button></div></div>
 <div class="filter-box row g-2 align-items-end">
-  <div class="col-md-5"><label>جستجو</label><input class="form-control form-control-sm" [(ngModel)]="f.q" (keyup.enter)="load(1)" placeholder="شماره، عنوان یا متن"></div>
+  <div class="col-md-5"><label>جستجو</label><div class="input-group input-group-sm"><input class="form-control" [(ngModel)]="f.q" (keyup.enter)="load(1)" placeholder="شماره، عنوان یا متن"><button type="button" class="btn btn-primary" (click)="load(1)">اعمال</button></div></div>
   <div class="col-md-3"><label>وضعیت</label><select class="form-select form-select-sm" [(ngModel)]="f.status" (change)="load(1)"><option value="">همه</option>@for (s of meta.list('letter_statuses'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
 </div>
 <div class="card"><table class="table table-hover mb-0"><thead><tr><th>شماره</th><th>عنوان</th><th>نوع</th><th>فرستنده</th><th>وضعیت</th><th>بررسی‌کننده</th><th>تاریخ</th><th></th></tr></thead><tbody>

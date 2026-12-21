@@ -149,7 +149,7 @@ export class Units implements OnInit {
 <div class="page-head"><div><h1>کاربران و نقش‌ها</h1><div class="sub">{{ (data()?.count ?? 0) | fa }} کاربر</div></div>
   <div class="d-flex gap-2"><app-excel path="users" [params]="f" /><button class="btn btn-light btn-sm" (click)="load(data()?.page || 1)" title="به‌روزرسانی فهرست کاربران"><i class="bi bi-arrow-clockwise ms-1"></i>به‌روزرسانی</button><button class="btn btn-primary btn-sm" (click)="open()"><i class="bi bi-person-plus ms-1"></i>کاربر جدید</button></div></div>
 <div class="filter-box row g-2 align-items-end">
-  <div class="col-md-4"><label>جستجو</label><input class="form-control form-control-sm" [(ngModel)]="f.q" (keyup.enter)="load(1)" placeholder="نام، نام کاربری، ایمیل، شرکت"></div>
+  <div class="col-md-4"><label>جستجو</label><div class="input-group input-group-sm"><input class="form-control" [(ngModel)]="f.q" (keyup.enter)="load(1)" placeholder="نام، نام کاربری، ایمیل، شرکت"><button type="button" class="btn btn-primary" (click)="load(1)">اعمال</button></div></div>
   <div class="col-md-3"><label>نقش</label><select class="form-select form-select-sm" [(ngModel)]="f.role" (change)="load(1)"><option value="">همه</option>@for (r of roles(); track r.value) {<option [value]="r.value">{{ r.label }}</option>}</select></div>
   <div class="col-md-2"><label>وضعیت</label><select class="form-select form-select-sm" [(ngModel)]="f.active" (change)="load(1)"><option value="">همه</option><option value="1">فعال</option><option value="0">غیرفعال</option></select></div>
 </div>
@@ -336,7 +336,7 @@ export class Users implements OnInit {
   <button class="ptab" [class.active]="f.period === 'custom' && !live()" (click)="setPeriod('custom')"><b>بازه دلخواه</b><small>از … تا …</small></button>
 </div>
 <div class="filter-box row g-2 align-items-end">
-  <div class="col-lg-3"><label>جستجو (کاربر، عملیات، جزئیات)</label><input class="form-control form-control-sm" [(ngModel)]="f.q" (keyup.enter)="load(1)"></div>
+  <div class="col-lg-3"><label>جستجو (کاربر، عملیات، جزئیات)</label><div class="input-group input-group-sm"><input class="form-control" [(ngModel)]="f.q" (keyup.enter)="load(1)"><button type="button" class="btn btn-primary" (click)="load(1)">اعمال</button></div></div>
   <div class="col-lg-2 col-6"><label>دسته</label><select class="form-select form-select-sm" [(ngModel)]="f.category" (change)="load(1)"><option value="">همه</option>@for (c of meta.list('audit_categories'); track c.value) {<option [value]="c.value">{{ c.label }}</option>}</select></div>
   <div class="col-lg-2 col-6"><label>نقش</label><select class="form-select form-select-sm" [(ngModel)]="f.role" (change)="load(1)"><option value="">همه</option>@for (r of meta.list('roles'); track r.value) {<option [value]="r.value">{{ r.label }}</option>}</select></div>
   @if (!live() && f.period === 'custom') {
@@ -678,7 +678,7 @@ export class ApiExplorer implements OnInit {
     @empty {<div class="list-group-item text-muted">هنوز بازخوردی ثبت نشده است.</div>}</div></div></div>
 </div>}
 <div class="filter-box row g-2 align-items-end">
-  <div class="col-md-5"><label>جستجو در پایگاه دانش</label><input class="form-control form-control-sm" [(ngModel)]="f.q" (keyup.enter)="load(1)"></div>
+  <div class="col-md-5"><label>جستجو در پایگاه دانش</label><div class="input-group input-group-sm"><input class="form-control" [(ngModel)]="f.q" (keyup.enter)="load(1)"><button type="button" class="btn btn-primary" (click)="load(1)">اعمال</button></div></div>
   <div class="col-md-3"><label>منبع</label><select class="form-select form-select-sm" [(ngModel)]="f.source" (change)="load(1)"><option value="">همه</option><option value="task">تسک‌های حل‌شده</option><option value="ticket">تیکت‌های بسته‌شده</option><option value="feedback">بازخورد کاربران</option><option value="manual">ثبت دستی</option></select></div>
   <div class="col-md-2"><div class="form-check"><input class="form-check-input" type="checkbox" id="ki" [(ngModel)]="f.inactive" (change)="load(1)"><label class="form-check-label small" for="ki">نمایش غیرفعال‌ها</label></div></div>
 </div>

@@ -20,7 +20,7 @@ import { Due, ExcelButton, FieldError, Loading, Modal } from '../shared/ui';
   <div class="d-flex gap-2"><app-excel path="projects" [params]="f" />
   @if (auth.can('projects_manage')) {<button class="btn btn-primary btn-sm" (click)="open()"><i class="bi bi-folder-plus ms-1"></i>پروژه جدید</button>}</div></div>
 <div class="filter-box row g-2 align-items-end">
-  <div class="col-md-5"><label>جستجو</label><input class="form-control form-control-sm" [(ngModel)]="f.q" (keyup.enter)="load()" placeholder="نام، کلید یا شرح"></div>
+  <div class="col-md-5"><label>جستجو</label><div class="input-group input-group-sm"><input class="form-control" [(ngModel)]="f.q" (keyup.enter)="load()" placeholder="نام، کلید یا شرح"><button type="button" class="btn btn-primary" (click)="load()">اعمال</button></div></div>
   <div class="col-md-3"><label>وضعیت</label><select class="form-select form-select-sm" [(ngModel)]="f.status" (change)="load()"><option value="">همه</option>@for (s of meta.list('project_statuses'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
   <div class="col-md-2"><button class="btn btn-sm btn-outline-primary w-100" (click)="load()">اعمال</button></div>
 </div>
@@ -111,7 +111,7 @@ export class Projects implements OnInit {
   <div class="d-flex gap-2">@if (auth.can('tasks_create')) {<a class="btn btn-primary btn-sm" routerLink="/tasks/new" [queryParams]="{project: d.project.id}"><i class="bi bi-plus-lg ms-1"></i>تسک جدید</a>}
   <a class="btn btn-light btn-sm" routerLink="/tasks" [queryParams]="{project: d.project.id}">نمای فهرستی</a></div></div>
 <div class="filter-box row g-2 align-items-end">
-  <div class="col-md-4"><label>جستجو در برد</label><input class="form-control form-control-sm" [(ngModel)]="f.q" (keyup.enter)="load()"></div>
+  <div class="col-md-4"><label>جستجو در برد</label><div class="input-group input-group-sm"><input class="form-control" [(ngModel)]="f.q" (keyup.enter)="load()"><button type="button" class="btn btn-primary" (click)="load()">اعمال</button></div></div>
   <div class="col-md-3"><label>مسئول</label><select class="form-select form-select-sm" [(ngModel)]="f.assignee" (change)="load()"><option value="">همه</option>@for (m of d.members; track m.id) {<option [value]="m.id">{{ m.name }}</option>}</select></div>
   <div class="col-md-3"><label>اولویت</label><select class="form-select form-select-sm" [(ngModel)]="f.priority" (change)="load()"><option value="">همه</option>@for (p of meta.list('priorities'); track p.value) {<option [value]="p.value">{{ p.label }}</option>}</select></div>
 </div>

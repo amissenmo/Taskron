@@ -19,7 +19,7 @@ import { Badge, Due, Modal, Pager, Stars } from '../shared/ui';
   <div class="sub">ارجاع تسک به فرد یا واحد و مشاهده امتیاز ستاره تسک — مخصوص مدیر ارشد، مدیر ناظر، مدیر سازمان و اسکرام مستر</div></div></div>
 
 <div class="filter-box row g-2 align-items-end mb-3">
-  <div class="col-md-4"><label>جستجو (کلید یا عنوان)</label><input class="form-control form-control-sm" [(ngModel)]="f.q" (keyup.enter)="apply()" placeholder="مثلاً: CRM-12"></div>
+  <div class="col-md-4"><label>جستجو (کلید یا عنوان)</label><div class="input-group input-group-sm"><input class="form-control" [(ngModel)]="f.q" (keyup.enter)="apply()" placeholder="مثلاً: CRM-12"><button type="button" class="btn btn-primary" (click)="apply()">اعمال</button></div></div>
   <div class="col-md-2"><label>وضعیت</label><select class="form-select form-select-sm" [(ngModel)]="f.status" (change)="apply()"><option value="">همه</option><option value="new">جدید</option><option value="todo">آماده انجام</option><option value="in_progress">در حال انجام</option><option value="review">بازبینی</option><option value="done">انجام‌شده</option></select></div>
   <div class="col-md-2"><label>موقعیت</label><select class="form-select form-select-sm" [(ngModel)]="f.state" (change)="apply()"><option value="">همه</option><option value="unassigned">بدون مسئول</option><option value="inbox">در کارتابل من</option></select></div>
   <div class="col-md-2"><label>ستاره تسک</label><select class="form-select form-select-sm" [(ngModel)]="f.rating" (change)="apply()"><option value="">همه</option><option value="5">۵ ستاره</option><option value="4">۴ ستاره</option><option value="3">۳ ستاره</option><option value="2">۲ ستاره</option><option value="1">۱ ستاره</option></select></div>

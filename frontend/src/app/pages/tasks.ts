@@ -30,7 +30,7 @@ import { Badge, Due, ExcelButton, FieldError, Loading, Modal, Pager, Stars, Task
 </div>}
 <div class="filter-box">
   <div class="row g-2 align-items-end">
-    <div class="col-lg-4"><label>جستجو (کلید، عنوان، موضوع، شرح)</label><input class="form-control form-control-sm" [(ngModel)]="f.q" (keyup.enter)="apply()" placeholder="مثلاً: پرداخت درگاه"></div>
+    <div class="col-lg-4"><label>جستجو (کلید، عنوان، موضوع، شرح)</label><div class="input-group input-group-sm"><input class="form-control" [(ngModel)]="f.q" (keyup.enter)="apply()" placeholder="مثلاً: پرداخت درگاه"><button type="button" class="btn btn-primary" (click)="apply()">اعمال</button></div></div>
     <div class="col-lg-2 col-6"><label>وضعیت</label><select class="form-select form-select-sm" [(ngModel)]="f.status"><option value="">همه</option>@for (s of meta.list('task_statuses'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
     <div class="col-lg-2 col-6"><label>اولویت</label><select class="form-select form-select-sm" [(ngModel)]="f.priority"><option value="">همه</option>@for (s of meta.list('priorities'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
     <div class="col-lg-2 col-6"><label>نوع</label><select class="form-select form-select-sm" [(ngModel)]="f.type"><option value="">همه</option>@for (s of meta.list('task_types'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>

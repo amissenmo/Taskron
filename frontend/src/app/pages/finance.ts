@@ -81,7 +81,7 @@ export class Satisfaction implements OnInit {
   <div class="col-md-4"><div class="card kpi"><div><div class="l">در انتظار تأیید ({{ d.summary.pending_count | fa }})</div><div class="v fs-5">{{ d.summary.pending | money }}</div></div><div class="i" style="background:#fff4e0;color:#9a5b00"><i class="bi bi-hourglass"></i></div></div></div>
 </div>}
 <div class="filter-box row g-2 align-items-end">
-  <div class="col-md-3"><label>جستجو</label><input class="form-control form-control-sm" [(ngModel)]="f.q" (keyup.enter)="load(1)" placeholder="شماره پیگیری، مشتری"></div>
+  <div class="col-md-3"><label>جستجو</label><div class="input-group input-group-sm"><input class="form-control" [(ngModel)]="f.q" (keyup.enter)="load(1)" placeholder="شماره پیگیری، مشتری"><button type="button" class="btn btn-primary" (click)="load(1)">اعمال</button></div></div>
   <div class="col-md-2"><label>وضعیت</label><select class="form-select form-select-sm" [(ngModel)]="f.status" (change)="load(1)"><option value="">همه</option>@for (s of meta.list('payment_statuses'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
   <div class="col-md-2"><label>از تاریخ</label><app-jdate [small]="true" [(ngModel)]="f.from" /></div>
   <div class="col-md-2"><label>تا تاریخ</label><app-jdate [small]="true" [(ngModel)]="f.to" /></div>
