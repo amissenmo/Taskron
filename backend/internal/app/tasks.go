@@ -1465,30 +1465,36 @@ func (s *Server) taskDelete(w http.ResponseWriter, r *http.Request, u *User) err
 	if err != nil {
 		return err
 	}
-	// The super admin may purge a task at any stage — it is the only role that can
-	// erase recorded work together with the files uploaded against it. Everyone else
-	// (managers, the creator of a still-new request) may only remove a task that has
-	// no activity on it, so history, points and reports stay intact.
+	// Soft-delete the task (and any descendants for super admin) so it moves to /trash
+	// where it can be restored or permanently purged (super admin only).
+	ctx := r.Context()
 	if u.Is(SA) {
-		return s.purgeTask(w, r, u, t)
+		if _, err := dbExec(ctx, s.DB, `WITH RECURSIVE tree AS (
+			SELECT id FROM tasks WHERE id=?/*$1*/
+			UNION ALL
+			SELECT c.id FROM tasks c JOIN tree ON c.parent_id = tree.id
+		) UPDATE tasks SET deleted_at=NOW(), deleted_by=?/*$2*/ WHERE id IN (SELECT id FROM tree)`, t.ID, u.ID); err != nil {
+			return err
+		}
+		s.audit(r, u, "task", "انتقال تسک به سطل زباله", "task", t.Key, t.Title)
+		w.WriteHeader(204)
+		return nil
 	}
 	if !taskActions(u, t)["delete"].(bool) {
 		return ErrForbidden
 	}
 	var subs, files, comments int
-	dbQueryRow(r.Context(), s.DB, `SELECT
-		(SELECT count(*) FROM tasks WHERE parent_id=?/*$1*/),
+	dbQueryRow(ctx, s.DB, `SELECT
+		(SELECT count(*) FROM tasks WHERE parent_id=?/*$1*/ AND deleted_at IS NULL),
 		(SELECT count(*) FROM task_attachments WHERE task_id=?/*$1*/),
 		(SELECT count(*) FROM task_comments WHERE task_id=?/*$1*/)`, t.ID).Scan(&subs, &files, &comments)
 	if subs > 0 || files > 0 || comments > 0 {
-		return FieldErr(map[string]string{"id": "این تسک قابل حذف نیست؛ زیرتسک، فایل پیوست یا گفت‌وگو دارد. آن را ببندید یا از مدیر ارشد برای تخلیه کمک بگیرید."})
+		return FieldErr(map[string]string{"id": "این تسک قابل حذف نیست؛ زیرتسک، فایل پیوست یا گفت‌وگو دارد. آن را ببندید یا از مدیر ارشد برای انتقال به سطل زباله کمک بگیرید."})
 	}
-	if _, err := dbExec(r.Context(), s.DB, `DELETE FROM tasks WHERE id=?/*$1*/`, t.ID); err != nil {
+	if _, err := dbExec(ctx, s.DB, `UPDATE tasks SET deleted_at=NOW(), deleted_by=?/*$1*/ WHERE id=?/*$2*/`, u.ID, t.ID); err != nil {
 		return err
 	}
-	// Clean up notifications pointing to this deleted task.
-	dbExec(r.Context(), s.DB, `DELETE FROM notifications WHERE link=?/*$1*/ OR link LIKE ?/*$2*/`, "/tasks/"+t.Key, "/tasks/"+t.Key+"-%")
-	s.audit(r, u, "task", "حذف تسک", "task", t.Key, t.Title)
+	s.audit(r, u, "task", "انتقال تسک به سطل زباله", "task", t.Key, t.Title)
 	w.WriteHeader(204)
 	return nil
 }
