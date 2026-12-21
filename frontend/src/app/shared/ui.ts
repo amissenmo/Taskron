@@ -61,8 +61,8 @@ export class FieldError {
 @Component({
   selector: 'app-modal',
   template: `<div class="modal-back" (click)="close.emit()"></div>
-  <div class="modal-box card" [style.max-width]="width"><div class="card-header d-flex justify-content-between align-items-center"><span>{{ title }}</span>
-  <button type="button" class="btn-close" (click)="close.emit()"></button></div><div class="card-body"><ng-content /></div></div>`,
+  <div class="modal-box card" [style.max-width]="width" style="max-height:88vh;display:flex;flex-direction:column"><div class="card-header d-flex justify-content-between align-items-center" style="flex:0 0 auto"><span>{{ title }}</span>
+  <button type="button" class="btn-close" (click)="close.emit()"></button></div><div class="card-body" style="overflow-y:auto;flex:1 1 auto"><ng-content /></div></div>`,
 })
 export class Modal { @Input() title = ''; @Input() width = '720px'; @Output() close = new EventEmitter<void>(); }
 
