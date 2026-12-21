@@ -20,7 +20,7 @@ import { Badge, ExcelButton, FieldError, Loading, Modal, Pager, Stars } from '..
   @if (canCreate) {<a class="btn btn-primary btn-sm" routerLink="/tickets/new"><i class="bi bi-plus-lg ms-1"></i>تیکت جدید</a>}</div></div>
 <div class="filter-box">
   <div class="row g-2 align-items-end">
-    <div class="col-lg-4"><label>جستجو</label><div class="input-group input-group-sm"><input class="form-control" [(ngModel)]="f.q" (keyup.enter)="load(1)" placeholder="شماره، موضوع، دسته…"><button type="button" class="btn btn-primary" (click)="load(1)">اعمال</button></div></div>
+    <div class="col-lg-4"><label>جستجو</label><input class="form-control form-control-sm" [(ngModel)]="f.q" (ngModelChange)="load(1)" (keyup.enter)="load(1)" placeholder="شماره، موضوع، دسته…"></div>
     <div class="col-lg-2 col-6"><label>وضعیت</label><select class="form-select form-select-sm" [(ngModel)]="f.status" (change)="load(1)"><option value="">همه</option>@for (s of meta.list('ticket_statuses'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
     <div class="col-lg-2 col-6"><label>اولویت</label><select class="form-select form-select-sm" [(ngModel)]="f.priority" (change)="load(1)"><option value="">همه</option>@for (s of meta.list('priorities'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
     <div class="col-lg-2 col-6"><label>از تاریخ</label><app-jdate [small]="true" [(ngModel)]="f.from" /></div>
@@ -203,7 +203,7 @@ export class TicketDetail implements OnInit {
   <button class="btn btn-primary btn-sm" (click)="compose()"><i class="bi bi-pencil-square ms-1"></i>پیام جدید</button></div>
 <div class="d-flex gap-2 mb-3 flex-wrap">
   <div class="btn-group btn-group-sm">@for (b of boxes; track b.v) {<button class="btn" [class.btn-secondary]="box === b.v" [class.btn-outline-secondary]="box !== b.v" (click)="box = b.v; load(1)">{{ b.l }}</button>}</div>
-  <div class="input-group input-group-sm" style="max-width:340px"><input class="form-control" [(ngModel)]="q" (keyup.enter)="load(1)" placeholder="جستجو در پیام‌ها"><button type="button" class="btn btn-primary" (click)="load(1)">اعمال</button></div>
+  <input class="form-control form-control-sm" style="max-width:300px" [(ngModel)]="q" (ngModelChange)="load(1)" (keyup.enter)="load(1)" placeholder="جستجو در پیام‌ها">
 </div>
 <div class="row g-3">
   <div class="col-lg-5"><div class="card"><div class="list-group list-group-flush">
