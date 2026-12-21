@@ -772,7 +772,7 @@ export class ApiExplorer implements OnInit {
       <div class="col-6"><div class="card card-body py-2 text-center"><div class="small text-muted">۷ روز اخیر</div><div class="fs-4 fw-bold text-primary">{{ stats()?.stats?.suggestions_week | fa }}</div></div></div>
     </div>
     <div class="small text-muted mb-2">آخرین پرسش‌ها و بازخوردهای ثبت‌شده:</div>
-    <div class="list-group list-group-flush small" style="max-height:50vh;overflow-y:auto">
+    <div class="list-group list-group-flush small" style="max-height:38vh;overflow-y:scroll">
       @for (f of stats()?.recent_feedback || []; track $index) {
         <button type="button" class="list-group-item list-group-item-action text-start" (click)="cardModal.set(null); openFeedback(f)">
           <b>{{ f.user }}</b> · {{ f.query }} <span class="text-muted">{{ f.created_at | fa }}</span>
@@ -785,7 +785,7 @@ export class ApiExplorer implements OnInit {
       <div class="col-4"><div class="card card-body py-2 text-center"><div class="small text-muted">لایک</div><div class="fs-5 fw-bold text-success">{{ stats()?.stats?.likes | fa }}</div></div></div>
       <div class="col-4"><div class="card card-body py-2 text-center"><div class="small text-muted">دیسلایک</div><div class="fs-5 fw-bold text-danger">{{ stats()?.stats?.dislikes | fa }}</div></div></div>
     </div>
-    <div class="list-group list-group-flush small" style="max-height:50vh;overflow-y:auto">
+    <div class="list-group list-group-flush small" style="max-height:38vh;overflow-y:scroll">
       @for (f of stats()?.recent_feedback || []; track $index) {
         <button type="button" class="list-group-item list-group-item-action text-start" (click)="cardModal.set(null); openFeedback(f)">
           <i class="bi ms-1" [class.bi-hand-thumbs-up-fill]="f.vote === 1" [class.text-success]="f.vote === 1" [class.bi-hand-thumbs-down-fill]="f.vote === -1" [class.text-danger]="f.vote === -1"></i>

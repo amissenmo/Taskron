@@ -600,7 +600,7 @@ func (s *Server) agentStats(w http.ResponseWriter, r *http.Request, u *User) err
 		LEFT JOIN users u ON u.id=f.user_id
 		LEFT JOIN tasks t ON a.target_type='task' AND t.id=a.target_id
 		LEFT JOIN tickets tk ON a.target_type='ticket' AND tk.id=a.target_id
-		WHERE (?/*$1*/=0 OR a.org_id=?/*$1*/) ORDER BY f.created_at DESC LIMIT 10`, org)
+		WHERE (?/*$1*/=0 OR a.org_id=?/*$1*/) ORDER BY f.created_at DESC LIMIT 50`, org)
 	writeJSON(w, 200, H{"stats": st, "categories": cats, "top": top, "recent_feedback": recent})
 	return nil
 }
