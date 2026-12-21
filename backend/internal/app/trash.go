@@ -193,10 +193,6 @@ func (s *Server) trashPurge(w http.ResponseWriter, r *http.Request, u *User) err
 		return ErrForbidden
 	}
 	kind := r.PathValue("kind")
-	table, labelCol, refCol, ok := trashTable(kind)
-	if !ok {
-		return Bad("نوع مورد نامعتبر است.")
-	}
 	id, err := pathID(r, "id")
 	if err != nil {
 		return err
@@ -213,6 +209,32 @@ func (s *Server) trashPurge(w http.ResponseWriter, r *http.Request, u *User) err
 		return Bad("ثبت دلیل برای حذف دائمی الزامی است.")
 	}
 	ctx := r.Context()
+	if kind == "notification" || kind == "mail" || kind == "letter" {
+		if _, err := dbExec(ctx, s.DB, `DELETE FROM user_message_dismissals WHERE kind=?/*$1*/ AND message_id=?/*$2*/`, kind, id); err != nil {
+			return err
+		}
+		switch kind {
+		case "notification":
+			if _, err := dbExec(ctx, s.DB, `DELETE FROM notifications WHERE id=?/*$1*/`, id); err != nil {
+				return err
+			}
+		case "mail":
+			if _, err := dbExec(ctx, s.DB, `DELETE FROM mails WHERE id=?/*$1*/`, id); err != nil {
+				return err
+			}
+		case "letter":
+			if _, err := dbExec(ctx, s.DB, `UPDATE letters SET archived_at=NOW(), archived_by=?/*$1*/ WHERE id=?/*$2*/`, u.ID, id); err != nil {
+				return err
+			}
+		}
+		s.audit(r, u, kind, "حذف دائمی از سطل زباله", kind, fmt.Sprint(id), fmt.Sprintf("%s | دلیل: %s", strings.TrimSpace(in.ConfirmName), reason))
+		writeJSON(w, 200, H{"ok": true, "detail": "مورد برای همیشه حذف شد."})
+		return nil
+	}
+	table, labelCol, refCol, ok := trashTable(kind)
+	if !ok {
+		return Bad("نوع مورد نامعتبر است.")
+	}
 	var label, ref string
 	if err := dbQueryRow(ctx, s.DB, fmt.Sprintf("SELECT %s, %s FROM %s WHERE id=?/*$1*/ AND deleted_at IS NOT NULL", labelCol, refCol, table), id).Scan(&label, &ref); err != nil {
 		return ErrNotFound
