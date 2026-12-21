@@ -69,7 +69,8 @@ func (s *Server) taskFilters(r *http.Request, u *User) (*Where, H) {
 	applied := H{}
 	if v := NormalizeFA(q(r, "q")); v != "" {
 		for _, word := range strings.Fields(v) {
-			wh.Add("t.search_text LIKE ?", "%"+word+"%")
+			pat := "%" + word + "%"
+			wh.Add("(t.search_text LIKE ? OR t.key LIKE ? OR t.title LIKE ? OR t.category LIKE ? OR t.description LIKE ? OR COALESCE(p.name,'') LIKE ? OR COALESCE(a.full_name,'') LIKE ? OR COALESCE(h.full_name,'') LIKE ? OR COALESCE(c.full_name,'') LIKE ?)", pat, pat, pat, pat, pat, pat, pat, pat, pat)
 		}
 		applied["جستجو"] = q(r, "q")
 	}
