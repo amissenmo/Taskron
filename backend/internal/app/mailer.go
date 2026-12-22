@@ -265,7 +265,7 @@ func (s *Server) emailCard(title, subtitle, bodyHTML string, rows [][2]string) s
 	var b strings.Builder
 	b.WriteString(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"></head>`)
 	b.WriteString(`<body style="margin:0;padding:24px;background:#f4f6f9;font-family:Tahoma,Vazirmatn,sans-serif;color:#1f2937">`)
-	b.WriteString(`<div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e3e8ef;border-radius:12px;overflow:hidden">`)
+	b.WriteString(`<div dir="rtl" style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e3e8ef;border-radius:12px;overflow:hidden;direction:rtl;text-align:right">`)
 	b.WriteString(`<div style="background:#0f2a4a;color:#ffffff;padding:18px 22px">`)
 	b.WriteString(`<div style="font-size:18px;font-weight:700">` + html.EscapeString(title) + `</div>`)
 	if subtitle != "" {
@@ -273,10 +273,10 @@ func (s *Server) emailCard(title, subtitle, bodyHTML string, rows [][2]string) s
 	}
 	b.WriteString(`</div><div style="padding:20px 22px">`)
 	if len(rows) > 0 {
-		b.WriteString(`<table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:16px">`)
+		b.WriteString(`<table dir="rtl" style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:16px;direction:rtl;text-align:right">`)
 		for _, r := range rows {
-			b.WriteString(`<tr><td style="width:130px;padding:7px 10px;background:#f6f8fb;border:1px solid #e3e8ef;font-weight:700;color:#0f2a4a;vertical-align:top">` + html.EscapeString(r[0]) + `</td>`)
-			b.WriteString(`<td style="padding:7px 10px;border:1px solid #e3e8ef;vertical-align:top">` + html.EscapeString(r[1]) + `</td></tr>`)
+			b.WriteString(`<tr><td style="width:130px;padding:7px 10px;background:#f6f8fb;border:1px solid #e3e8ef;font-weight:700;color:#0f2a4a;vertical-align:top;text-align:right">` + html.EscapeString(r[0]) + `</td>`)
+			b.WriteString(`<td style="padding:7px 10px;border:1px solid #e3e8ef;vertical-align:top;text-align:right">` + html.EscapeString(r[1]) + `</td></tr>`)
 		}
 		b.WriteString(`</table>`)
 	}
@@ -410,7 +410,7 @@ func (s *Server) buildUserReport(ctx context.Context) (subject, textBody, htmlBo
 		WHERE h.field = 'status' AND h.created_at >= DATE_SUB(NOW(), INTERVAL 3 HOUR)
 		ORDER BY h.created_at DESC LIMIT 30`)
 
-	subject = fmt.Sprintf("گزارش سه‌ساعته کاربران Taskron — %s", JDateTime(now))
+	subject = fmt.Sprintf("گزارش Taskron 〽 — %s", JDateTime(now))
 	var t strings.Builder
 	fmt.Fprintf(&t, "گزارش کلی کاربران پلتفرم Taskron\nزمان گزارش: %s\n\n", JDateTime(now))
 	fmt.Fprintf(&t, "کل کاربران: %d\nکاربران فعال: %d\nغیرفعال: %d\nورود جدید در ۳ ساعت اخیر: %d\nثبت‌نام در ۳ ساعت اخیر: %d\n\n", total, active, total-active, activeLogin, newUsers)
@@ -456,11 +456,11 @@ func (s *Server) buildUserReport(ctx context.Context) (subject, textBody, htmlBo
 	}
 
 	var h strings.Builder
-	h.WriteString(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"></head><body style="margin:0;padding:24px;background:#f4f6f9;font-family:Tahoma,Vazirmatn,sans-serif;color:#1f2937">`)
-	h.WriteString(`<div style="max-width:720px;margin:0 auto;background:#ffffff;border:1px solid #e3e8ef;border-radius:12px;overflow:hidden">`)
-	h.WriteString(`<div style="background:#0f2a4a;color:#ffffff;padding:18px 22px"><div style="font-size:18px;font-weight:700">گزارش کلی کاربران Taskron</div>`)
+	h.WriteString(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700&display=swap" rel="stylesheet"></head><body style="margin:0;padding:24px;background:#f4f6f9;font-family:Vazirmatn,Tahoma,sans-serif;color:#1f2937;direction:rtl;text-align:right">`)
+	h.WriteString(`<div dir="rtl" style="max-width:720px;margin:0 auto;background:#ffffff;border:1px solid #e3e8ef;border-radius:12px;overflow:hidden;direction:rtl;text-align:right">`)
+	h.WriteString(`<div style="background:#0f2a4a;color:#ffffff;padding:18px 22px"><div style="font-size:18px;font-weight:700">گزارش Taskron 〽</div>`)
 	h.WriteString(`<div style="font-size:12px;color:#c7d6ea;margin-top:4px">` + html.EscapeString(JDateTime(now)) + ` — گزارش خودکار هر سه ساعت</div></div><div style="padding:20px 22px">`)
-	h.WriteString(`<table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:16px"><tr>`)
+	h.WriteString(`<table dir="rtl" style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:16px;direction:rtl"><tr>`)
 	kpis := [][2]string{{"کل کاربران", strconv.FormatInt(total, 10)}, {"فعال", strconv.FormatInt(active, 10)}, {"غیرفعال", strconv.FormatInt(total-active, 10)},
 		{"ورود ۳ ساعت اخیر", strconv.FormatInt(activeLogin, 10)}, {"ثبت‌نام ۳ ساعت اخیر", strconv.FormatInt(newUsers, 10)}}
 	for _, k := range kpis {
@@ -468,10 +468,10 @@ func (s *Server) buildUserReport(ctx context.Context) (subject, textBody, htmlBo
 	}
 	h.WriteString(`</tr></table>`)
 	table := func(title string, headers [2]string, rows [][2]string) {
-		h.WriteString(`<div style="font-size:14px;font-weight:700;color:#0f2a4a;margin:14px 0 8px">` + html.EscapeString(title) + `</div>`)
-		h.WriteString(`<table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:12px"><tr><th style="padding:7px 10px;border:1px solid #e3e8ef;background:#eef3f9;text-align:right">` + headers[0] + `</th><th style="padding:7px 10px;border:1px solid #e3e8ef;background:#eef3f9;text-align:right">` + headers[1] + `</th></tr>`)
+		h.WriteString(`<div style="font-size:14px;font-weight:700;color:#0f2a4a;margin:14px 0 8px;text-align:right">` + html.EscapeString(title) + `</div>`)
+		h.WriteString(`<table dir="rtl" style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:12px;direction:rtl;text-align:right"><tr><th style="padding:7px 10px;border:1px solid #e3e8ef;background:#eef3f9;text-align:right">` + headers[0] + `</th><th style="padding:7px 10px;border:1px solid #e3e8ef;background:#eef3f9;text-align:right">` + headers[1] + `</th></tr>`)
 		for _, r := range rows {
-			h.WriteString(`<tr><td style="padding:7px 10px;border:1px solid #e3e8ef">` + html.EscapeString(r[0]) + `</td><td style="padding:7px 10px;border:1px solid #e3e8ef">` + html.EscapeString(r[1]) + `</td></tr>`)
+			h.WriteString(`<tr><td style="padding:7px 10px;border:1px solid #e3e8ef;text-align:right">` + html.EscapeString(r[0]) + `</td><td style="padding:7px 10px;border:1px solid #e3e8ef;text-align:right">` + html.EscapeString(r[1]) + `</td></tr>`)
 		}
 		h.WriteString(`</table>`)
 	}
@@ -517,13 +517,55 @@ func (s *Server) buildUserReport(ctx context.Context) (subject, textBody, htmlBo
 			newL = fmt.Sprint(ch["new_value"])
 		}
 		key := fmt.Sprintf("%s — %s", fmt.Sprint(ch["task_key"]), fmt.Sprint(ch["title"]))
-		val := fmt.Sprintf("%s ← %s · توسط %s (%s)", oldL, newL, fmt.Sprint(ch["user_name"]), fmt.Sprint(ch["created_at"]))
+		val := fmt.Sprintf("%s از «%s» به «%s» (%s)", fmt.Sprint(ch["user_name"]), oldL, newL, fmt.Sprint(ch["created_at"]))
 		changeRows = append(changeRows, [2]string{key, val})
 	}
 	if len(changeRows) == 0 {
 		changeRows = append(changeRows, [2]string{"—", "در ۳ ساعت اخیر تغییر وضعیتی ثبت نشده است."})
 	}
 	table("تغییر وضعیت‌های ۳ ساعت اخیر", [2]string{"تسک", "جزئیات تغییر"}, changeRows)
+
+	todayChanges, _ := s.list(ctx, `SELECT u.id AS user_id, COALESCE(u.full_name, u.username) AS user_name,
+		t.task_key, t.title, h.old_value, h.new_value, h.created_at
+		FROM users u
+		LEFT JOIN task_history h ON h.user_id = u.id AND h.field = 'status' AND DATE(h.created_at) = CURDATE()
+		LEFT JOIN tasks t ON t.id = h.task_id
+		WHERE u.active = 1
+		ORDER BY u.full_name ASC, h.created_at DESC`)
+	userChangeMap := map[string][]string{}
+	userOrder := []string{}
+	seenUser := map[string]bool{}
+	for _, row := range todayChanges {
+		name := fmt.Sprint(row["user_name"])
+		if !seenUser[name] {
+			seenUser[name] = true
+			userOrder = append(userOrder, name)
+		}
+		if row["task_key"] == nil || fmt.Sprint(row["task_key"]) == "" {
+			continue
+		}
+		oldL := TaskStatusLabels[fmt.Sprint(row["old_value"])]
+		if oldL == "" {
+			oldL = fmt.Sprint(row["old_value"])
+		}
+		newL := TaskStatusLabels[fmt.Sprint(row["new_value"])]
+		if newL == "" {
+			newL = fmt.Sprint(row["new_value"])
+		}
+		entry := fmt.Sprintf("%s (%s): %s به %s", fmt.Sprint(row["task_key"]), fmt.Sprint(row["title"]), oldL, newL)
+		userChangeMap[name] = append(userChangeMap[name], entry)
+	}
+	if len(userOrder) > 0 {
+		perUserRows := make([][2]string, 0, len(userOrder))
+		for _, name := range userOrder {
+			if entries := userChangeMap[name]; len(entries) > 0 {
+				perUserRows = append(perUserRows, [2]string{name, strings.Join(entries, " | ")})
+			} else {
+				perUserRows = append(perUserRows, [2]string{name, "امروز تغییری ثبت نکرده است"})
+			}
+		}
+		table("عملکرد امروز کاربران (به تفکیک فرد)", [2]string{"کاربر", "تغییر وضعیت‌های امروز"}, perUserRows)
+	}
 	recentRows := make([][2]string, 0, len(recent))
 	for _, u := range recent {
 		role := fmt.Sprint(u["role"])
