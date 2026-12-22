@@ -138,6 +138,7 @@ export class Payments implements OnInit {
 <div class="page-head"><div><h1>گزارش‌های مدیریتی</h1><div class="sub">پیش‌فرض: ۹۰ روز اخیر · همه گزارش‌ها خروجی اکسل رسمی دارند</div></div><app-excel path="reports" [params]="params()" /></div>
 <ul class="nav nav-tabs mb-3">@for (r of data()?.reports; track r.value) {<li class="nav-item"><a class="nav-link" [class.active]="type === r.value" href="javascript:void(0)" (click)="type = r.value; load()">{{ r.label }}</a></li>}</ul>
 <div class="filter-box row g-2 align-items-end">
+  <div class="col-md-4"><label>جستجو</label><input class="form-control form-control-sm" [(ngModel)]="q" placeholder="نام، پروژه، دسته، ماه…"></div>
   <div class="col-md-3"><label>از تاریخ</label><app-jdate [small]="true" [(ngModel)]="from" /></div>
   <div class="col-md-3"><label>تا تاریخ</label><app-jdate [small]="true" [(ngModel)]="to" /></div>
   <div class="col-md-2"><button class="btn btn-sm btn-primary w-100" (click)="load()">اعمال</button></div>
@@ -147,22 +148,22 @@ export class Payments implements OnInit {
   <div class="card"><div class="table-responsive">
   @switch (d.type) {
     @case ('staff') {<table class="table table-hover mb-0"><thead><tr><th>نام</th><th>نقش</th><th>واحد</th><th>کل</th><th>انجام</th><th>باز</th><th>معوق</th><th>به‌موقع</th><th>ساعت</th><th>تیکت</th><th>رضایت</th><th>سورس تأییدشده</th></tr></thead><tbody>
-      @for (r of d.rows; track r.id) {<tr><td>{{ r.name }}</td><td class="small">{{ r.role_label }}</td><td class="small">{{ r.unit || '—' }}</td><td>{{ r.total | fa }}</td><td>{{ r.done | fa }}</td><td>{{ r.open | fa }}</td>
+      @for (r of filteredRows(d.rows); track r.id) {<tr><td>{{ r.name }}</td><td class="small">{{ r.role_label }}</td><td class="small">{{ r.unit || '—' }}</td><td>{{ r.total | fa }}</td><td>{{ r.done | fa }}</td><td>{{ r.open | fa }}</td>
         <td [class.due-over]="r.overdue">{{ r.overdue | fa }}</td><td>{{ r.on_time_pct === null ? '—' : (r.on_time_pct | fa) + '٪' }}</td><td>{{ r.hours | fa }}</td><td>{{ r.tickets | fa }}</td><td>{{ (r.satisfaction ?? '—') | fa }}</td><td>{{ r.approved_reviews | fa }}</td></tr>}</tbody></table>}
     @case ('projects') {<table class="table table-hover mb-0"><thead><tr><th>پروژه</th><th>مدیر پروژه</th><th>مشتری</th><th>وضعیت</th><th>پیشرفت</th><th>معوق</th><th>بودجه</th><th>دریافتی</th></tr></thead><tbody>
-      @for (r of d.rows; track r.id) {<tr><td><span class="mono text-muted ms-1">{{ r.key }}</span>{{ r.name }}</td><td class="small">{{ r.manager || '—' }}</td><td class="small">{{ r.customer || '—' }}</td><td class="small">{{ r.status_label }}</td>
+      @for (r of filteredRows(d.rows); track r.id) {<tr><td><span class="mono text-muted ms-1">{{ r.key }}</span>{{ r.name }}</td><td class="small">{{ r.manager || '—' }}</td><td class="small">{{ r.customer || '—' }}</td><td class="small">{{ r.status_label }}</td>
         <td style="width:18%"><div class="seat-bar"><div [style.width.%]="r.progress"></div></div><small>{{ r.done | fa }}/{{ r.total | fa }}</small></td><td [class.due-over]="r.overdue">{{ r.overdue | fa }}</td><td class="small">{{ r.budget | money }}</td><td class="small">{{ r.paid | money }}</td></tr>}</tbody></table>}
     @case ('tickets') {<table class="table mb-0"><thead><tr><th>دسته</th><th>کل</th><th>بسته</th><th>باز</th><th>میانگین اولین پاسخ (ساعت)</th><th>میانگین زمان حل (ساعت)</th><th>رضایت</th></tr></thead><tbody>
-      @for (r of d.rows; track r.category) {<tr><td>{{ r.category }}</td><td>{{ r.total | fa }}</td><td>{{ r.closed | fa }}</td><td>{{ r.open | fa }}</td><td>{{ (r.first_response_h ?? '—') | fa }}</td><td>{{ (r.resolve_h ?? '—') | fa }}</td><td>{{ (r.satisfaction ?? '—') | fa }}</td></tr>}</tbody></table>}
+      @for (r of filteredRows(d.rows); track r.category) {<tr><td>{{ r.category }}</td><td>{{ r.total | fa }}</td><td>{{ r.closed | fa }}</td><td>{{ r.open | fa }}</td><td>{{ (r.first_response_h ?? '—') | fa }}</td><td>{{ (r.resolve_h ?? '—') | fa }}</td><td>{{ (r.satisfaction ?? '—') | fa }}</td></tr>}</tbody></table>}
     @case ('trend') {<table class="table mb-0"><thead><tr><th>ماه</th><th>تسک ایجادشده</th><th>تسک انجام‌شده</th><th>تیکت</th></tr></thead><tbody>
-      @for (r of d.rows; track r.month) {<tr><td>{{ r.month | fa }}</td><td>{{ r.created | fa }}</td><td>{{ r.done | fa }}</td><td>{{ r.tickets | fa }}</td></tr>}</tbody></table>}
+      @for (r of filteredRows(d.rows); track r.month) {<tr><td>{{ r.month | fa }}</td><td>{{ r.created | fa }}</td><td>{{ r.done | fa }}</td><td>{{ r.tickets | fa }}</td></tr>}</tbody></table>}
     @case ('trend_year') {<table class="table mb-0"><thead><tr><th>سال</th><th>تسک ایجادشده</th><th>تسک انجام‌شده</th><th>تیکت</th></tr></thead><tbody>
-      @for (r of d.rows; track r.year) {<tr><td>{{ r.year | fa }}</td><td>{{ r.created | fa }}</td><td>{{ r.done | fa }}</td><td>{{ r.tickets | fa }}</td></tr>}</tbody></table>}
+      @for (r of filteredRows(d.rows); track r.year) {<tr><td>{{ r.year | fa }}</td><td>{{ r.created | fa }}</td><td>{{ r.done | fa }}</td><td>{{ r.tickets | fa }}</td></tr>}</tbody></table>}
     @case ('finance') {<table class="table mb-0"><thead><tr><th>ماه</th><th>تأییدشده</th><th>در انتظار</th><th>رد شده</th><th>تعداد</th></tr></thead><tbody>
-      @for (r of d.rows; track r.month) {<tr><td>{{ r.month | fa }}</td><td>{{ r.confirmed | money }}</td><td>{{ r.pending | money }}</td><td>{{ r.rejected | money }}</td><td>{{ r.count | fa }}</td></tr>}</tbody></table>
+      @for (r of filteredRows(d.rows); track r.month) {<tr><td>{{ r.month | fa }}</td><td>{{ r.confirmed | money }}</td><td>{{ r.pending | money }}</td><td>{{ r.rejected | money }}</td><td>{{ r.count | fa }}</td></tr>}</tbody></table>
       @if (d.by_customer?.length) {<div class="p-3 border-top"><b class="small">به تفکیک مشتری</b><table class="table table-sm mt-2 mb-0"><tbody>@for (c of d.by_customer; track c.customer) {<tr><td>{{ c.customer }} <span class="text-muted small">{{ c.company }}</span></td><td>{{ c.confirmed | money }}</td><td class="text-muted">{{ c.pending | money }}</td></tr>}</tbody></table></div>}}
     @case ('satisfaction') {<table class="table mb-0"><thead><tr><th>ماه</th><th>میانگین</th><th>تعداد</th><th>راضی</th><th>ناراضی</th></tr></thead><tbody>
-      @for (r of d.rows; track r.month) {<tr><td>{{ r.month | fa }}</td><td>{{ r.avg | fa }}</td><td>{{ r.count | fa }}</td><td>{{ r.happy | fa }}</td><td>{{ r.unhappy | fa }}</td></tr>}</tbody></table>
+      @for (r of filteredRows(d.rows); track r.month) {<tr><td>{{ r.month | fa }}</td><td>{{ r.avg | fa }}</td><td>{{ r.count | fa }}</td><td>{{ r.happy | fa }}</td><td>{{ r.unhappy | fa }}</td></tr>}</tbody></table>
       @if (d.by_staff?.length) {<div class="p-3 border-top"><b class="small">به تفکیک کارمند</b><table class="table table-sm mt-2 mb-0"><tbody>@for (s of d.by_staff; track s.staff) {<tr><td>{{ s.staff }}</td><td>{{ s.avg | fa }} از ۵</td><td class="text-muted">{{ s.n | fa }} نظر</td></tr>}</tbody></table></div>}}
   }
   @if (!d.rows?.length) {<div class="p-4 text-center text-muted">داده‌ای برای این بازه نیست.</div>}
@@ -172,8 +173,14 @@ export class Payments implements OnInit {
 export class Reports implements OnInit, OnDestroy {
   private api = inject(ApiService); private toast = inject(ToastService); private route = inject(ActivatedRoute);
   @ViewChild('chart') canvas?: ElementRef<HTMLCanvasElement>;
-  data = signal<any>(null); type = 'staff'; from = ''; to = ''; private chart?: Chart; private themeObs?: MutationObserver;
+  data = signal<any>(null); type = 'staff'; q = ''; from = ''; to = ''; private chart?: Chart; private themeObs?: MutationObserver;
   params = signal<any>({ type: 'staff' });
+  filteredRows(rows: any[]) {
+    const list = rows || [];
+    const query = this.q.trim().toLowerCase();
+    if (!query) return list;
+    return list.filter((r: any) => Object.values(r || {}).some(v => v !== null && v !== undefined && String(v).toLowerCase().includes(query)));
+  }
   ngOnInit() {
     this.type = this.route.snapshot.queryParamMap.get('type') || 'staff';
     this.load();

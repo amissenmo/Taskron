@@ -113,11 +113,12 @@ export class Reviews implements OnInit {
 <div class="page-head"><div><h1>اطلاع‌رسانی به مدیریت و پیگیری‌ها</h1><div class="sub">گزارش موارد مهم به مدیر سازمان و پیگیری تا رسیدگی</div></div>
   <div class="d-flex gap-2"><app-excel path="followups" [params]="f" /><button class="btn btn-primary btn-sm" (click)="openForm()"><i class="bi bi-flag ms-1"></i>اطلاع‌رسانی جدید</button></div></div>
 <div class="filter-box row g-2 align-items-end">
+  <div class="col-md-4"><label>جستجو</label><input class="form-control form-control-sm" [(ngModel)]="q" placeholder="عنوان، شرح، گزارش‌دهنده، تسک…"></div>
   <div class="col-md-3"><label>وضعیت</label><select class="form-select form-select-sm" [(ngModel)]="f.status" (change)="load(1)"><option value="">همه</option>@for (s of meta.list('followup_statuses'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
   <div class="col-md-3"><label>اهمیت</label><select class="form-select form-select-sm" [(ngModel)]="f.severity" (change)="load(1)"><option value="">همه</option>@for (s of meta.list('severities'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select></div>
 </div>
 <div class="row g-3">
-  @for (x of data()?.results; track x.id) {<div class="col-lg-6"><div class="card h-100 clickable-card sev-border-{{ x.severity }}" role="button" tabindex="0" (click)="openNotes(x)" (keydown.enter)="openNotes(x)" (keydown.space)="$event.preventDefault(); openNotes(x)" [attr.aria-label]="'باز کردن پیگیری: ' + x.title"><div class="card-body">
+  @for (x of filteredResults(); track x.id) {<div class="col-lg-6"><div class="card h-100 clickable-card sev-border-{{ x.severity }}" role="button" tabindex="0" (click)="openNotes(x)" (keydown.enter)="openNotes(x)" (keydown.space)="$event.preventDefault(); openNotes(x)" [attr.aria-label]="'باز کردن پیگیری: ' + x.title"><div class="card-body">
     <div class="d-flex justify-content-between"><b>{{ x.title }}</b><span><span class="badge sev-{{ x.severity }}">{{ x.severity_label }}</span> <app-badge [value]="'f-' + x.status" [label]="x.status_label" /></span></div>
     <div class="small text-muted mb-2">{{ x.created_by_name }} ({{ x.created_by_role }}) → {{ x.assigned_name || '—' }} · {{ x.created_at | fa }}@if (x.due_date) { · مهلت {{ x.due_date | fa }}}</div>
     @if (x.body) {<div class="small desc mb-2">{{ x.body }}</div>}
@@ -166,7 +167,13 @@ export class Reviews implements OnInit {
 export class Followups implements OnInit {
   private api = inject(ApiService); private toast = inject(ToastService); private route = inject(ActivatedRoute); private router = inject(Router);
   meta = inject(MetaService);
-  data = signal<any>(null); f: any = { status: '', severity: '' }; form: any = null; managers: any[] = [];
+  data = signal<any>(null); f: any = { status: '', severity: '' }; q = ''; form: any = null; managers: any[] = [];
+  filteredResults() {
+    const list = this.data()?.results || [];
+    const query = this.q.trim().toLowerCase();
+    if (!query) return list;
+    return list.filter((x: any) => `${x.title || ''} ${x.body || ''} ${x.created_by_name || ''} ${x.assigned_name || ''} ${x.task_key || ''} ${x.ticket_number || ''}`.toLowerCase().includes(query));
+  }
   notesFor: any = null; notes: any[] = []; note = ''; noteStatus = ''; savingNote = false; notesLoading = false;
   private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
     if (this.form || this.notesFor || this.savingNote) return;

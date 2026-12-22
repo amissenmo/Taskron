@@ -41,7 +41,7 @@
     <b>{{ referToMe.from_user }}</b> این تسک را در {{ referToMe.created_at | fa }} به شما ارجاع داد
     @if (referToMe.to_unit) {<span> · واحد: <b>{{ referToMe.to_unit }}</b></span>}
     @if (referToMe.note) {<div class="text-muted">«{{ referToMe.note }}»</div>}
-    <span class="text-muted">شناسه: <span class="mono">{{ t.key }}</span></span>
+    <span class="text-muted"> · شناسه: <span class="mono">{{ t.key }}</span></span>
   </div>
 </div>
 }
@@ -105,12 +105,13 @@
         <div class="border rounded p-2 mb-3 bg-light">
           <div class="d-flex justify-content-between align-items-start gap-2">
             <div class="desc flex-grow-1" style="white-space:pre-wrap">{{ t.resolution }}</div>
-            @if (a.resolve) {
-              <div class="d-flex gap-1 flex-shrink-0">
+            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+              @if (t.spent_hours) {<span class="badge bg-primary-subtle text-primary">{{ t.spent_hours | fa }} ساعت</span>}
+              @if (a.resolve) {
                 <button class="btn btn-sm btn-outline-secondary" title="ویرایش راه‌حل ثبت‌شده" aria-label="ویرایش راه‌حل" (click)="startEditResolution()"><i class="bi bi-pencil"></i></button>
                 <button class="btn btn-sm btn-outline-danger" title="حذف راه‌حل" aria-label="حذف راه‌حل" [disabled]="resolutionSaving" (click)="deleteResolution()"><i class="bi bi-trash"></i></button>
-              </div>
-            }
+              }
+            </div>
           </div>
         </div>
       }

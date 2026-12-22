@@ -317,7 +317,7 @@ export class TaskDetail implements OnInit {
   private http = inject(HttpClient);
   auth = inject(AuthService); meta = inject(MetaService);
   d = signal<any>(null);
-  comment = ''; internal = false; resolution = ''; spent: number | null = null;
+  comment = ''; internal = false; resolution = ''; spent: number | null = 0;
   editingResolution = false;
   mentionPeople: any[] = []; mentionOpen = false; mentionQuery = '';
   attachBusy = false; resolveBusy = false; resolutionSaving = false;
@@ -356,7 +356,8 @@ export class TaskDetail implements OnInit {
   load() {
     this.api.get(`tasks/${this.key}`).subscribe({
       next: (r: any) => {
-        this.d.set(r); this.spent = r.task.spent_hours;
+        this.d.set(r);
+        if (!this.editingResolution && this.spent === null) this.spent = 0;
         const me = this.auth.user()?.id;
         this.referToMe = [...(r.referrals || [])].reverse().find((x: any) => x.to_user_id === me) || null;
       },
@@ -462,6 +463,7 @@ export class TaskDetail implements OnInit {
   }
   startEditResolution() {
     this.resolution = this.d()?.task?.resolution || '';
+    this.spent = this.d()?.task?.spent_hours ?? 0;
     this.editingResolution = true;
     setTimeout(() => {
       const el = document.getElementById('resolutionText') as HTMLTextAreaElement | null;
@@ -471,6 +473,7 @@ export class TaskDetail implements OnInit {
   cancelEditResolution() {
     this.editingResolution = false;
     this.resolution = '';
+    this.spent = 0;
   }
   saveResolution() {
     if (this.resolutionSaving) return;
@@ -479,12 +482,16 @@ export class TaskDetail implements OnInit {
     const existing = (this.d()?.task?.resolution || '').trim();
     const wasEditing = this.editingResolution;
     const text = !wasEditing && existing ? existing + '\n\n' + typed : typed;
+    const nextSpent = wasEditing
+      ? (Number(this.spent) || 0)
+      : (Number(this.d()?.task?.spent_hours) || 0) + (Number(this.spent) || 0);
     this.resolutionSaving = true;
-    this.api.patch(`tasks/${this.key}/resolution`, { resolution: text, spent_hours: this.spent }).subscribe({
+    this.api.patch(`tasks/${this.key}/resolution`, { resolution: text, spent_hours: nextSpent }).subscribe({
       next: () => {
         this.resolutionSaving = false;
         this.editingResolution = false;
         this.resolution = '';
+        this.spent = 0;
         this.toast.ok(wasEditing ? 'راه‌حل ویرایش شد.' : 'راه‌حل ذخیره شد؛ با بستن تسک وارد پایگاه دانش ایجنت می‌شود.');
         this.load();
       },
@@ -502,6 +509,7 @@ export class TaskDetail implements OnInit {
         this.resolutionSaving = false;
         this.editingResolution = false;
         this.resolution = '';
+        this.spent = 0;
         this.toast.ok('راه‌حل حذف شد.');
         this.load();
       },

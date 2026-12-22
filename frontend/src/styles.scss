@@ -307,7 +307,10 @@ html[data-theme="dark"] [style*="background:#fde8e8"]{background:#54222a!importa
 .clickable-block{cursor:pointer;transition:background .12s,box-shadow .12s}
 .clickable-block:hover{background:#f4f7fc;border-radius:8px}
 .clickable-block:active{background:#e8f0fb}
-.desc{white-space:pre-wrap;line-height:1.9}
+.desc{white-space:pre-wrap;line-height:1.9;overflow-wrap:anywhere;word-break:break-word;max-width:100%}
+.card-body{min-width:0;overflow-wrap:anywhere}
+.timeline .it{overflow-wrap:anywhere;word-break:break-word}
+pre{max-width:100%;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 .board{display:flex;gap:14px;overflow-x:auto;padding-bottom:12px;align-items:flex-start}
 .board .col{background:#eceff4;border-radius:10px;min-width:220px;flex:1 1 0;display:flex;flex-direction:column;max-height:calc(100vh - 260px)}
 .col-h{padding:10px 12px;font-weight:700;font-size:13px;color:#334155;display:flex;justify-content:space-between;align-items:center}

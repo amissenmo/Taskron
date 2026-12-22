@@ -22,13 +22,17 @@ import { ExcelButton, FieldError, Loading, Modal, Pager } from '../shared/ui';
   template: `
 <div class="page-head"><div><h1>سازمان‌ها</h1><div class="sub">سقف کاربران هر سازمان را مدیر ارشد تعیین می‌کند و می‌تواند کم یا زیاد کند.</div></div>
   <div class="d-flex gap-2"><app-excel path="orgs" /><button class="btn btn-primary btn-sm" (click)="form = {name:'', seat_limit: 20, active: true}; err = ''"><i class="bi bi-plus-lg ms-1"></i>سازمان جدید</button></div></div>
+<div class="filter-box row g-2 align-items-end">
+  <div class="col-md-5"><label>جستجو</label><input class="form-control form-control-sm" [(ngModel)]="q" placeholder="نام سازمان…"></div>
+</div>
 <div class="card"><table class="table table-hover mb-0"><thead><tr><th>سازمان</th><th>کارکنان / سقف</th><th style="width:25%">ظرفیت</th><th>مشتریان</th><th>پروژه</th><th>تسک باز</th><th>فعال</th><th></th></tr></thead><tbody>
-  @for (o of items(); track o.id) {<tr><td>{{ o.name }}</td><td>{{ o.staff | fa }} / {{ o.seat_limit | fa }}</td><td><div class="seat-bar" [class.full]="o.staff >= o.seat_limit"><div [style.width.%]="o.seat_limit > 0 ? (100 * o.staff / o.seat_limit) : 0"></div></div></td>
+  @for (o of filteredItems(); track o.id) {<tr><td>{{ o.name }}</td><td>{{ o.staff | fa }} / {{ o.seat_limit | fa }}</td><td><div class="seat-bar" [class.full]="o.staff >= o.seat_limit"><div [style.width.%]="o.seat_limit > 0 ? (100 * o.staff / o.seat_limit) : 0"></div></div></td>
     <td>{{ o.customers | fa }}</td><td>{{ o.projects | fa }}</td><td>{{ o.open_tasks | fa }}</td><td>@if (o.active) {<i class="bi bi-check-circle text-success"></i>} @else {<i class="bi bi-x-circle text-danger"></i>}</td>
     <td><div class="d-flex gap-1">
       <button class="btn btn-sm btn-light" title="ویرایش سازمان" (click)="form = {...o}; err = ''"><i class="bi bi-pencil"></i></button>
       <button class="btn btn-sm btn-light text-danger" title="حذف سازمان" (click)="remove(o)"><i class="bi bi-trash"></i></button>
     </div></td></tr>}
+  @empty {<tr><td colspan="8" class="text-center text-muted py-4">سازمانی یافت نشد.</td></tr>}
 </tbody></table></div>
 @if (form) {<app-modal [title]="form.id ? 'ویرایش سازمان' : 'سازمان جدید'" (close)="form = null" width="520px">
   @if (err) {<div class="alert alert-danger py-2 small">{{ err }}</div>}
@@ -43,7 +47,12 @@ import { ExcelButton, FieldError, Loading, Modal, Pager } from '../shared/ui';
 })
 export class Orgs implements OnInit {
   private api = inject(ApiService); private dialog = inject(DialogService); private toast = inject(ToastService);
-  items = signal<any[]>([]); form: any = null; err = '';
+  items = signal<any[]>([]); q = ''; form: any = null; err = '';
+  filteredItems() {
+    const query = this.q.trim().toLowerCase();
+    if (!query) return this.items();
+    return this.items().filter((o: any) => `${o.name || ''}`.toLowerCase().includes(query));
+  }
   private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => this.load());
   ngOnInit() { this.load(); }
   load() { this.api.get('orgs').subscribe(r => this.items.set(r)); }
@@ -886,18 +895,19 @@ export class AgentPage {}
 
 // ---------------------------------------------------------------- notifications & profile
 @Component({
-  selector: 'app-notifications', imports: [RouterLink, Pager, FaPipe],
+  selector: 'app-notifications', imports: [FormsModule, RouterLink, Pager, FaPipe],
   template: `<div class="page-head"><div><h1>اعلان‌ها</h1><div class="sub">{{ (data()?.unread ?? 0) | fa }} خوانده‌نشده</div></div>
   <div class="d-flex gap-2 flex-wrap">
     @if (selected.size > 0) {<button class="btn btn-sm btn-danger" [disabled]="deleting" (click)="deleteSelected()"><i class="bi bi-trash ms-1"></i>حذف انتخاب‌شده‌ها ({{ selected.size | fa }})</button>}
     <button class="btn btn-sm btn-outline-primary" (click)="readAll()">علامت همه به‌عنوان خوانده‌شده</button>
   </div></div>
+<div class="mb-2"><input class="form-control form-control-sm" style="max-width:340px" [(ngModel)]="q" placeholder="جستجوی زنده در اعلان‌ها…"></div>
 <div class="card">
-  @if ((data()?.results || []).length > 0) {<div class="card-header d-flex align-items-center gap-2 py-2">
+  @if (filteredResults().length > 0) {<div class="card-header d-flex align-items-center gap-2 py-2">
     <input type="checkbox" class="form-check-input m-0" [checked]="allSelected()" (change)="toggleAll()" id="notif-select-all" aria-label="انتخاب همه اعلان‌ها">
     <label for="notif-select-all" class="small mb-0" style="cursor:pointer">انتخاب همه</label>
   </div>}
-  <div class="list-group list-group-flush">@for (n of data()?.results; track n.id) {
+  <div class="list-group list-group-flush">@for (n of filteredResults(); track n.id) {
   <div class="list-group-item d-flex align-items-center gap-2" [class.fw-bold]="!n.read_at">
     <input type="checkbox" class="form-check-input m-0 flex-shrink-0" [checked]="selected.has(n.id)" (change)="toggle(n.id)" [attr.aria-label]="'انتخاب اعلان: ' + n.text">
     <a class="list-group-item-action d-flex justify-content-between flex-grow-1" [routerLink]="n.link || null" (click)="read(n)"><span>{{ n.text }}</span><small class="text-muted text-nowrap me-3">{{ n.created_at | fa }}</small></a>
@@ -908,7 +918,13 @@ export class AgentPage {}
 })
 export class Notifications implements OnInit {
   private api = inject(ApiService); private router = inject(Router); private dialog = inject(DialogService); private toast = inject(ToastService); data = signal<any>(null);
-  selected = new Set<number>(); deleting = false;
+  selected = new Set<number>(); deleting = false; q = '';
+  filteredResults() {
+    const list = this.data()?.results || [];
+    const query = this.q.trim().toLowerCase();
+    if (!query) return list;
+    return list.filter((n: any) => `${n.text || ''} ${n.link || ''}`.toLowerCase().includes(query));
+  }
   private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => { if (!this.deleting) this.load(this.data()?.page || 1); });
   ngOnInit() { this.load(1); }
   load(p: number) {
@@ -922,12 +938,12 @@ export class Notifications implements OnInit {
     });
   }
   allSelected() {
-    const list = this.data()?.results || [];
+    const list = this.filteredResults();
     return list.length > 0 && list.every((n: any) => this.selected.has(n.id));
   }
   toggle(id: number) { if (this.selected.has(id)) this.selected.delete(id); else this.selected.add(id); }
   toggleAll() {
-    const list = this.data()?.results || [];
+    const list = this.filteredResults();
     if (this.allSelected()) { this.selected.clear(); } else { for (const n of list) this.selected.add(n.id); }
   }
   async deleteSelected() {
