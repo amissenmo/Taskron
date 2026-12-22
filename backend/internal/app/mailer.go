@@ -263,8 +263,8 @@ func (s *Server) sendEmailAsync(to []string, subject, textBody, htmlBody string)
 
 func (s *Server) emailCard(title, subtitle, bodyHTML string, rows [][2]string) string {
 	var b strings.Builder
-	b.WriteString(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"></head>`)
-	b.WriteString(`<body style="margin:0;padding:24px;background:#f4f6f9;font-family:Tahoma,Vazirmatn,sans-serif;color:#1f2937">`)
+	b.WriteString(`<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700&display=swap" rel="stylesheet"></head>`)
+	b.WriteString(`<body style="margin:0;padding:24px;background:#f4f6f9;font-family:Vazirmatn,Tahoma,sans-serif;color:#1f2937;direction:rtl;text-align:right">`)
 	b.WriteString(`<div dir="rtl" style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e3e8ef;border-radius:12px;overflow:hidden;direction:rtl;text-align:right">`)
 	b.WriteString(`<div style="background:#0f2a4a;color:#ffffff;padding:18px 22px">`)
 	b.WriteString(`<div style="font-size:18px;font-weight:700">` + html.EscapeString(title) + `</div>`)
@@ -360,8 +360,8 @@ func (s *Server) emailLetterDetails(id int64) {
 	}
 	textBody := fmt.Sprintf("نامه جدید در Taskron\nشماره: %s\nفرستنده: %s (%s)\nسازمان: %s\nنوع: %s\nوضعیت: %s\nبررسی‌کننده: %s\nزمان: %s\nموضوع: %s\n\n%s\n",
 		number, fromName, fromRole, org, LetterKinds[kind], LetterStatusLabels[status], reviewerName, JDateTime(createdAt), title, body)
-	htmlBody := s.emailCard("نامه جدید در Taskron", number+" — "+title, body, rows)
-	s.sendEmailAsync([]string{to}, fmt.Sprintf("[Taskron] نامه %s: %s", number, title), textBody, htmlBody)
+	htmlBody := s.emailCard("نامه Taskron ✉️", number+" — "+title, body, rows)
+	s.sendEmailAsync([]string{to}, fmt.Sprintf("نامه Taskron ✉️ — %s: %s", number, title), textBody, htmlBody)
 }
 
 func mapNum(v any) int64 {
