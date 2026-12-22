@@ -1,23 +1,26 @@
 @if (d(); as d) {
 @let t = d.task;
 @let a = d.actions;
-<div class="page-head">
-  <div>
-    <div class="small text-muted">
-      @if (t.project_id) {<a [routerLink]="['/projects', t.project_id, 'board']">{{ t.project_name }}</a> / }
-      @if (t.parent) {<a [routerLink]="['/tasks', t.parent.key]">{{ t.parent.key }}</a> / }
+<div class="page-head flex-column flex-md-row align-items-start align-items-md-center gap-3 mb-4">
+  <div class="flex-grow-1 min-w-0 w-100">
+    <div class="small text-muted d-flex flex-wrap align-items-center gap-2 mb-2">
+      @if (t.project_id) {<a class="text-decoration-none" [routerLink]="['/projects', t.project_id, 'board']">{{ t.project_name }}</a><span>/</span>}
+      @if (t.parent) {<a class="text-decoration-none" [routerLink]="['/tasks', t.parent.key]">{{ t.parent.key }}</a><span>/</span>}
       <span class="key-chip">{{ t.key }}<button type="button" (click)="copyKey(t.key)" title="کپی شناسه"><i class="bi bi-copy"></i></button></span>
-      <span class="text-muted"> · شناسه یکتا: <b class="mono">#{{ t.id | fa }}</b></span>
+      <span class="badge bg-light text-secondary border fw-normal">شناسه یکتا: <b class="mono">#{{ t.id | fa }}</b></span>
     </div>
-    <h1>{{ t.title }}</h1>
-    <div class="sub d-flex gap-2 align-items-center flex-wrap mt-1">
-      <app-badge [value]="t.status" [label]="t.status_label" /><span class="pr-{{ t.priority }}">اولویت {{ t.priority_label }}</span>
-      <span>· {{ t.type_label }}</span>@if (t.category) {<span class="chip">{{ t.category }}</span>}
+    <h1 class="mb-2 lh-base">{{ t.title }}</h1>
+    <div class="sub d-flex align-items-center flex-wrap gap-2 mt-1">
+      <app-badge [value]="t.status" [label]="t.status_label" />
+      <span class="chip pr-{{ t.priority }}">اولویت {{ t.priority_label }}</span>
+      <span class="chip">{{ t.type_label }}</span>
+      @if (t.category) {<span class="chip">{{ t.category }}</span>}
       @if (t.rating) {<span class="chip">امتیاز تسک: <app-stars [value]="t.rating" /></span>}
-      @if (t.source === 'customer') {<span class="chip">درخواست مشتری</span>} @if (t.ticket_id) {<a class="chip" [routerLink]="['/tickets', t.ticket_id]">از تیکت</a>}
+      @if (t.source === 'customer') {<span class="chip">درخواست مشتری</span>}
+      @if (t.ticket_id) {<a class="chip text-decoration-none" [routerLink]="['/tickets', t.ticket_id]">از تیکت</a>}
     </div>
   </div>
-  <div class="d-flex gap-2 flex-wrap">
+  <div class="d-flex gap-2 flex-wrap flex-shrink-0">
     @if (a.refer) {<button class="btn btn-sm btn-primary" (click)="openRefer()"><i class="bi bi-signpost-split ms-1"></i>ارجاع</button>}
     @if (a.edit) {<a class="btn btn-sm btn-light" [routerLink]="['/tasks', t.key, 'edit']" title="ویرایش تسک" aria-label="ویرایش تسک"><i class="bi bi-pencil"></i> ویرایش تسک</a>}
     @if (auth.can('code_reviews') && t.assignee_id === auth.user()?.id) {<a class="btn btn-sm btn-light" routerLink="/reviews" [queryParams]="{task: t.key}"><i class="bi bi-code-square"></i> ارسال سورس</a>}
@@ -106,7 +109,7 @@
           <div class="d-flex justify-content-between align-items-start gap-2">
             <div class="desc flex-grow-1" style="white-space:pre-wrap">{{ item.text }}</div>
             <div class="d-flex align-items-center gap-1 flex-shrink-0">
-              @if (item.hours > 0) {<span class="badge bg-primary-subtle text-primary">{{ item.hours | fa }} ساعت</span>}
+              <span class="badge bg-primary-subtle text-primary">{{ item.hours | fa }} ساعت</span>
               @if (a.resolve) {
                 <button class="btn btn-sm btn-outline-secondary" title="ویرایش این راه‌حل" aria-label="ویرایش راه‌حل" (click)="startEditResolution($index)"><i class="bi bi-pencil"></i></button>
                 <button class="btn btn-sm btn-outline-danger" title="حذف این راه‌حل" aria-label="حذف راه‌حل" [disabled]="resolutionSaving" (click)="deleteResolution($index)"><i class="bi bi-trash"></i></button>
