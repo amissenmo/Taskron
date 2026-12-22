@@ -101,31 +101,31 @@
 
     <div class="card mt-4"><div class="card-header">راه‌حل و زمان صرف‌شده</div><div class="card-body">
       <p class="small text-muted">راه‌حل نهایی را بنویسید؛ با بستن تسک وارد پایگاه دانش می‌شود و ایجنت آن را به همکاران بعدی با تسک مشابه پیشنهاد می‌دهد.</p>
-      @if (t.resolution) {
-        <div class="border rounded p-2 mb-3 bg-light">
+      @for (item of resolutionItems(); track $index) {
+        <div class="border rounded p-2 mb-2 bg-light">
           <div class="d-flex justify-content-between align-items-start gap-2">
-            <div class="desc flex-grow-1" style="white-space:pre-wrap">{{ t.resolution }}</div>
+            <div class="desc flex-grow-1" style="white-space:pre-wrap">{{ item.text }}</div>
             <div class="d-flex align-items-center gap-1 flex-shrink-0">
-              @if (t.spent_hours) {<span class="badge bg-primary-subtle text-primary">{{ t.spent_hours | fa }} ساعت</span>}
+              @if (item.hours > 0) {<span class="badge bg-primary-subtle text-primary">{{ item.hours | fa }} ساعت</span>}
               @if (a.resolve) {
-                <button class="btn btn-sm btn-outline-secondary" title="ویرایش راه‌حل ثبت‌شده" aria-label="ویرایش راه‌حل" (click)="startEditResolution()"><i class="bi bi-pencil"></i></button>
-                <button class="btn btn-sm btn-outline-danger" title="حذف راه‌حل" aria-label="حذف راه‌حل" [disabled]="resolutionSaving" (click)="deleteResolution()"><i class="bi bi-trash"></i></button>
+                <button class="btn btn-sm btn-outline-secondary" title="ویرایش این راه‌حل" aria-label="ویرایش راه‌حل" (click)="startEditResolution($index)"><i class="bi bi-pencil"></i></button>
+                <button class="btn btn-sm btn-outline-danger" title="حذف این راه‌حل" aria-label="حذف راه‌حل" [disabled]="resolutionSaving" (click)="deleteResolution($index)"><i class="bi bi-trash"></i></button>
               }
             </div>
           </div>
         </div>
       }
       @if (a.resolve) {
-        <label class="form-label small" for="resolutionText">@if (editingResolution) {ویرایش راه‌حل ثبت‌شده} @else if (t.resolution) {افزودن راه‌حل جدید} @else {راه‌حل}</label>
-        <textarea id="resolutionText" class="form-control mb-2" rows="3" [(ngModel)]="resolution" [placeholder]="editingResolution ? 'راه‌حل را ویرایش کنید…' : (t.resolution ? 'راه‌حل جدید را اینجا بنویسید…' : 'این مشکل چگونه حل شد؟')"></textarea>
+        <label class="form-label small mt-2" for="resolutionText">@if (editingResolutionIndex !== null) {ویرایش راه‌حل ثبت‌شده} @else if (resolutionItems().length) {افزودن راه‌حل جدید} @else {راه‌حل}</label>
+        <textarea id="resolutionText" class="form-control mb-2" rows="3" [(ngModel)]="resolution" [placeholder]="editingResolutionIndex !== null ? 'راه‌حل را ویرایش کنید…' : (resolutionItems().length ? 'راه‌حل جدید را اینجا بنویسید…' : 'این مشکل چگونه حل شد؟')"></textarea>
         <div class="d-flex gap-2 align-items-center flex-wrap">
           <input type="number" min="0" step="0.5" class="form-control form-control-sm" style="width:140px" [(ngModel)]="spent" placeholder="ساعت کار">
           <span class="small text-muted">ساعت</span>
           <button class="btn btn-sm btn-outline-primary ms-auto" (click)="saveResolution()" [disabled]="resolutionSaving || !resolution.trim()">
             @if (resolutionSaving) {<span class="spinner-border spinner-border-sm ms-1"></span>}
-            @if (editingResolution) {ذخیره ویرایش راه‌حل} @else if (t.resolution) {افزودن راه‌حل جدید} @else {ذخیره راه‌حل}
+            @if (editingResolutionIndex !== null) {ذخیره ویرایش راه‌حل} @else if (resolutionItems().length) {افزودن راه‌حل جدید} @else {ذخیره راه‌حل}
           </button>
-          @if (editingResolution) {<button class="btn btn-sm btn-light" type="button" (click)="cancelEditResolution()">انصراف</button>}
+          @if (editingResolutionIndex !== null) {<button class="btn btn-sm btn-light" type="button" (click)="cancelEditResolution()">انصراف</button>}
         </div>
       } @else {
         <p class="small text-muted mb-0">ثبت راه‌حل با مسئول انجام یا مدیر تسک است.</p>

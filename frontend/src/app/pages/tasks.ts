@@ -318,7 +318,22 @@ export class TaskDetail implements OnInit {
   auth = inject(AuthService); meta = inject(MetaService);
   d = signal<any>(null);
   comment = ''; internal = false; resolution = ''; spent: number | null = 0;
-  editingResolution = false;
+  editingResolutionIndex: number | null = null;
+  resolutionItems = computed(() => {
+    const raw = (this.d()?.task?.resolution || '').trim();
+    if (!raw) return [] as { text: string; hours: number }[];
+    const blocks = raw.split(/\n{2,}/).map((b: string) => b.trim()).filter(Boolean);
+    const parsed = blocks.map((b: string) => {
+      const m = b.match(/(?:\r?\n)?\[ساعت:\s*([\d.]+)\]\s*$/);
+      if (m) return { text: b.slice(0, m.index).trim(), hours: Number(m[1]) || 0 };
+      return { text: b, hours: 0 };
+    });
+    const hasAnyTagged = parsed.some((p: { hours: number }) => p.hours > 0);
+    if (parsed.length === 1 && !hasAnyTagged && (Number(this.d()?.task?.spent_hours) || 0) > 0) {
+      parsed[0].hours = Number(this.d()?.task?.spent_hours) || 0;
+    }
+    return parsed;
+  });
   mentionPeople: any[] = []; mentionOpen = false; mentionQuery = '';
   attachBusy = false; resolveBusy = false; resolutionSaving = false;
   openingAttachId = signal<number | string | null>(null);
@@ -340,7 +355,7 @@ export class TaskDetail implements OnInit {
   private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
     const typing = !!(this.comment.trim() || this.resolution.trim() || this.ref.note.trim() || this.subtaskForm.title.trim() || this.subtaskForm.description.trim());
     if (this.attachBusy || this.resolveBusy || this.resolutionSaving || this.busy || this.subtaskBusy) return;
-    if (this.editingResolution || this.closeOpen || this.referOpen() || this.subtaskOpen() || typing) return;
+    if (this.editingResolutionIndex !== null || this.closeOpen || this.referOpen() || this.subtaskOpen() || typing) return;
     this.load();
   });
 
@@ -357,7 +372,7 @@ export class TaskDetail implements OnInit {
     this.api.get(`tasks/${this.key}`).subscribe({
       next: (r: any) => {
         this.d.set(r);
-        if (!this.editingResolution && this.spent === null) this.spent = 0;
+        if (this.editingResolutionIndex === null && this.spent === null) this.spent = 0;
         const me = this.auth.user()?.id;
         this.referToMe = [...(r.referrals || [])].reverse().find((x: any) => x.to_user_id === me) || null;
       },
@@ -368,7 +383,7 @@ export class TaskDetail implements OnInit {
     if (s === 'done' && !this.resolution.trim() && !this.auth.can('tasks_manage')) { this.closeStatus = s; this.closeOpen = true; return; }
     this.busy = true;
     this.api.post(`tasks/${this.key}/status`, { status: s, resolution: s === 'done' ? this.resolution : '' }).subscribe({
-      next: () => { this.busy = false; this.closeOpen = false; this.editingResolution = false; this.resolution = ''; this.toast.ok('وضعیت به‌روز شد.'); this.load(); },
+      next: () => { this.busy = false; this.closeOpen = false; this.editingResolutionIndex = null; this.resolution = ''; this.toast.ok('وضعیت به‌روز شد.'); this.load(); },
       error: e => { this.busy = false; this.toast.error(e); },
     });
   }
@@ -461,17 +476,26 @@ export class TaskDetail implements OnInit {
       error: (err: any) => { this.replaceTarget = null; this.toast.error(err, 'جایگزینی تصویر انجام نشد.'); },
     });
   }
-  startEditResolution() {
-    this.resolution = this.d()?.task?.resolution || '';
-    this.spent = this.d()?.task?.spent_hours ?? 0;
-    this.editingResolution = true;
+  private serializeResolutions(items: { text: string; hours: number }[]) {
+    const resolution = items
+      .map(it => it.hours > 0 ? `${it.text.trim()}\n[ساعت: ${it.hours}]` : it.text.trim())
+      .join('\n\n');
+    const spent_hours = Math.round(items.reduce((acc, it) => acc + (Number(it.hours) || 0), 0) * 100) / 100;
+    return { resolution, spent_hours };
+  }
+  startEditResolution(index: number) {
+    const item = this.resolutionItems()[index];
+    if (!item) return;
+    this.resolution = item.text;
+    this.spent = item.hours || 0;
+    this.editingResolutionIndex = index;
     setTimeout(() => {
       const el = document.getElementById('resolutionText') as HTMLTextAreaElement | null;
       el?.focus();
     });
   }
   cancelEditResolution() {
-    this.editingResolution = false;
+    this.editingResolutionIndex = null;
     this.resolution = '';
     this.spent = 0;
   }
@@ -479,17 +503,20 @@ export class TaskDetail implements OnInit {
     if (this.resolutionSaving) return;
     const typed = this.resolution.trim();
     if (!typed) { this.toast.show('راه‌حل را بنویسید.', 'warning'); return; }
-    const existing = (this.d()?.task?.resolution || '').trim();
-    const wasEditing = this.editingResolution;
-    const text = !wasEditing && existing ? existing + '\n\n' + typed : typed;
-    const nextSpent = wasEditing
-      ? (Number(this.spent) || 0)
-      : (Number(this.d()?.task?.spent_hours) || 0) + (Number(this.spent) || 0);
+    const hours = Math.max(0, Number(this.spent) || 0);
+    const items = [...this.resolutionItems()];
+    const wasEditing = this.editingResolutionIndex !== null;
+    if (wasEditing && this.editingResolutionIndex !== null) {
+      items[this.editingResolutionIndex] = { text: typed, hours };
+    } else {
+      items.push({ text: typed, hours });
+    }
+    const payload = this.serializeResolutions(items);
     this.resolutionSaving = true;
-    this.api.patch(`tasks/${this.key}/resolution`, { resolution: text, spent_hours: nextSpent }).subscribe({
+    this.api.patch(`tasks/${this.key}/resolution`, payload).subscribe({
       next: () => {
         this.resolutionSaving = false;
-        this.editingResolution = false;
+        this.editingResolutionIndex = null;
         this.resolution = '';
         this.spent = 0;
         this.toast.ok(wasEditing ? 'راه‌حل ویرایش شد.' : 'راه‌حل ذخیره شد؛ با بستن تسک وارد پایگاه دانش ایجنت می‌شود.');
@@ -501,13 +528,15 @@ export class TaskDetail implements OnInit {
       },
     });
   }
-  async deleteResolution() {
-    if (!await this.dialog.confirm('راه‌حل ثبت‌شده حذف شود؟', { title: 'حذف راه‌حل', okText: 'حذف' })) return;
+  async deleteResolution(index: number) {
+    if (!await this.dialog.confirm('این راه‌حل حذف شود؟', { title: 'حذف راه‌حل', okText: 'حذف' })) return;
+    const items = this.resolutionItems().filter((_: { text: string; hours: number }, i: number) => i !== index);
+    const payload = this.serializeResolutions(items);
     this.resolutionSaving = true;
-    this.api.patch(`tasks/${this.key}/resolution`, { resolution: '' }).subscribe({
+    this.api.patch(`tasks/${this.key}/resolution`, payload).subscribe({
       next: () => {
         this.resolutionSaving = false;
-        this.editingResolution = false;
+        this.editingResolutionIndex = null;
         this.resolution = '';
         this.spent = 0;
         this.toast.ok('راه‌حل حذف شد.');
