@@ -16,9 +16,9 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/crm-server ./cmd/s
 FROM mysql:8.0
 COPY --from=api /out/crm-server /app/crm-server
 COPY --from=web /src/dist/frontend/browser /app/web
-COPY crm.env /app/crm.env
 COPY entrypoint.sh /app/entrypoint.sh
 COPY initdb /docker-entrypoint-initdb.d
+RUN touch /app/crm.env
 ENV MYSQL_DATABASE=crm
 ENV MYSQL_USER=admin
 ENV MYSQL_PASSWORD=Dn2jR2cLc-tBCrUj0XWo
