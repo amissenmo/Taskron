@@ -358,7 +358,7 @@ export class Users implements OnInit {
   <div class="col-lg-2 col-6"><button class="btn btn-sm btn-primary w-100" (click)="load(1)">جستجو</button></div>
 </div>
 @if (data()?.categories?.length) {<div class="mb-3">@for (c of data()!.categories; track c.category) {<button class="chip border-0 ms-1" [class.chip-on]="f.category === c.category" (click)="f.category = f.category === c.category ? '' : c.category; load(1)">{{ c.label }} · {{ c.n | fa }}</button>}</div>}
-@if (live()) {<div class="alert alert-success py-2 small mb-2"><i class="bi bi-broadcast ms-1"></i>حالت لایو: فقط ۱۰ رویداد آخر نمایش داده می‌شود و هر چند ثانیه بهروز می‌شود.</div>}
+@if (live()) {<div class="alert alert-success py-2 small mb-2"><i class="bi bi-broadcast ms-1"></i>حالت لایو: فقط ۱۰ رویداد آخر نمایش داده می‌شود و هر چند ثانیه بروز می‌شود.</div>}
 <div class="card"><div class="table-responsive"><table class="table table-hover table-sm mb-0"><thead><tr><th>زمان</th><th>کاربر</th><th>نقش</th><th>دسته</th><th>عملیات</th><th>جزئیات</th><th>IP</th><th>مسیر</th></tr></thead><tbody>
   @for (l of data()?.results; track l.id) {<tr [class.table-danger]="l.action === 'ورود ناموفق'"><td class="small text-nowrap">{{ l.created_at | fa }}</td><td class="mono small">{{ l.username || '—' }}</td><td class="small">{{ l.role_label }}</td>
     <td class="small">{{ l.category_label }}</td><td class="small">{{ l.action }}</td><td class="small">{{ l.entity_id }} {{ l.detail }}</td><td class="mono small">{{ l.ip }}</td><td class="mono small" dir="ltr">{{ l.method }} {{ l.path }}</td></tr>}
