@@ -1084,55 +1084,39 @@ func (s *Server) taskStatus(w http.ResponseWriter, r *http.Request, u *User) err
 		return err
 	}
 	if in.Status == "done" {
-		// L1: automatically mark open subtasks as done when the parent task is completed.
-		subRows, err := dbQuery(ctx, tx, `SELECT id, status FROM tasks WHERE parent_id=?/*$1*/ AND status NOT IN ('done','rejected')`, t.ID)
-		if err != nil {
-			return err
-		}
+		// 1L: atomically mark all direct and nested open subtasks as done when the parent task is completed.
 		type openSub struct {
 			id     int64
 			status string
 		}
 		var openSubs []openSub
-		for subRows.Next() {
-			var os openSub
-			if err := subRows.Scan(&os.id, &os.status); err == nil {
-				openSubs = append(openSubs, os)
-			}
-		}
-		subRows.Close()
-		if len(openSubs) > 0 {
-			if _, err := dbExec(ctx, tx, `UPDATE tasks SET status='done', updated_at=now(), completed_at=COALESCE(completed_at, now()) WHERE parent_id=?/*$1*/ AND status NOT IN ('done','rejected')`, t.ID); err != nil {
+		queue := []int64{t.ID}
+		visited := map[int64]bool{t.ID: true}
+		for len(queue) > 0 {
+			parentID := queue[0]
+			queue = queue[1:]
+			subRows, err := dbQuery(ctx, tx, `SELECT id, status FROM tasks WHERE parent_id=?/*$1*/`, parentID)
+			if err != nil {
 				return err
 			}
-			for _, os := range openSubs {
-				dbExec(ctx, tx, `INSERT INTO task_history(task_id, user_id, field, old_value, new_value) VALUES (?/*$1*/,?/*$2*/,'وضعیت',?/*$3*/,?/*$4*/)`, os.id, u.ID, TaskStatusLabels[os.status], TaskStatusLabels["done"])
+			for subRows.Next() {
+				var os openSub
+				if err := subRows.Scan(&os.id, &os.status); err == nil && !visited[os.id] {
+					visited[os.id] = true
+					queue = append(queue, os.id)
+					if os.status != "done" && os.status != "rejected" {
+						openSubs = append(openSubs, os)
+					}
+				}
 			}
+			subRows.Close()
 		}
-	} else if t.Status == "done" && in.Status != "done" && in.Status != "rejected" {
-		// Revert completed subtasks to the new status when a parent task is reopened from done.
-		subRows, err := dbQuery(ctx, tx, `SELECT id, status FROM tasks WHERE parent_id=?/*$1*/ AND status='done'`, t.ID)
-		if err != nil {
-			return err
-		}
-		type doneSub struct {
-			id     int64
-			status string
-		}
-		var doneSubs []doneSub
-		for subRows.Next() {
-			var ds doneSub
-			if err := subRows.Scan(&ds.id, &ds.status); err == nil {
-				doneSubs = append(doneSubs, ds)
-			}
-		}
-		subRows.Close()
-		if len(doneSubs) > 0 {
-			if _, err := dbExec(ctx, tx, `UPDATE tasks SET status=?/*$2*/, updated_at=now(), completed_at=NULL WHERE parent_id=?/*$1*/ AND status='done'`, t.ID, in.Status); err != nil {
+		for _, os := range openSubs {
+			if _, err := dbExec(ctx, tx, `UPDATE tasks SET status='done', updated_at=now(), completed_at=COALESCE(completed_at, now()) WHERE id=?/*$1*/`, os.id); err != nil {
 				return err
 			}
-			for _, ds := range doneSubs {
-				dbExec(ctx, tx, `INSERT INTO task_history(task_id, user_id, field, old_value, new_value) VALUES (?/*$1*/,?/*$2*/,'وضعیت',?/*$3*/,?/*$4*/)`, ds.id, u.ID, TaskStatusLabels[ds.status], TaskStatusLabels[in.Status])
+			if _, err := dbExec(ctx, tx, `INSERT INTO task_history(task_id, user_id, field, old_value, new_value) VALUES (?/*$1*/,?/*$2*/,'وضعیت',?/*$3*/,?/*$4*/)`, os.id, u.ID, TaskStatusLabels[os.status], TaskStatusLabels["done"]+" (خودکار با "+t.Key+")"); err != nil {
+				return err
 			}
 		}
 	}
