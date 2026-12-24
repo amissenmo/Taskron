@@ -123,7 +123,8 @@ export class TaskList implements OnInit {
 <div class="card" style="max-width:900px"><div class="card-body">
 <form (ngSubmit)="save()" class="row g-3">
   @if (err) {<div class="col-12"><div class="alert alert-danger py-2 small mb-0">{{ err }}</div></div>}
-  <div class="col-12"><label class="form-label">عنوان</label><input class="form-control" name="title" [(ngModel)]="m.title" [disabled]="key && !canEdit"><app-ferr [errors]="errors" name="title" /></div>
+  @if (draftRestored) {<div class="col-12"><div class="alert alert-info py-2 small mb-0 d-flex justify-content-between align-items-center gap-2"><span>پیش‌نویس ذخیره‌شدهٔ قبلی بازیابی شد.</span><button type="button" class="btn btn-sm btn-outline-info py-0" (click)="clearDraft()">پاک کردن پیش‌نویس</button></div></div>}
+  <div class="col-12"><label class="form-label">عنوان</label><input class="form-control" name="title" [(ngModel)]="m.title" (ngModelChange)="saveDraft()" [disabled]="key && !canEdit"><app-ferr [errors]="errors" name="title" /></div>
     @if (!parentKey && !key) {<div class="col-md-6"><label class="form-label">پروژه <span class="text-danger">*</span></label>
     <select class="form-select" name="project" [(ngModel)]="m.project_id" [class.is-invalid]="errors?.project_id"><option [ngValue]="0">انتخاب پروژه...</option>@for (p of activeProjects; track p.id) {<option [ngValue]="p.id">{{ p.name }}</option>}</select><app-ferr [errors]="errors" name="project_id" /></div>}
   @if (key && !parentKey && auth.can('tasks_manage')) {<div class="col-md-6"><label class="form-label">پروژه</label>
@@ -146,7 +147,7 @@ export class TaskList implements OnInit {
     <select class="form-select" name="assignee" [(ngModel)]="m.assignee_id"><option [ngValue]="0">— بعداً ارجاع می‌شود —</option>@for (p of taskPeople; track p.id) {<option [ngValue]="p.id">{{ p.name }} · {{ p.role_label }}</option>}</select><app-ferr [errors]="errors" name="assignee_id" /></div>}
   @if (!key && !auth.can('tasks_manage') && !parentKey && referTargets.length) {<div class="col-md-6"><label class="form-label">ارجاع به</label>
     <select class="form-select" name="refer" [(ngModel)]="m.refer_to_id"><option [ngValue]="0">ناظر پیش‌فرض سازمان</option>@for (p of referTargets; track p.id) {<option [ngValue]="p.id">{{ p.name }} · {{ p.role_label }}</option>}</select></div>}
-  <div class="col-12"><label class="form-label">شرح</label><textarea class="form-control" rows="6" name="desc" [(ngModel)]="m.description" [disabled]="key && !canEdit" placeholder="شرح کامل، مراحل بازتولید خطا، انتظار…"></textarea></div>
+  <div class="col-12"><label class="form-label">شرح</label><textarea class="form-control" rows="6" name="desc" [(ngModel)]="m.description" (ngModelChange)="saveDraft()" [disabled]="key && !canEdit" placeholder="شرح کامل، مراحل بازتولید خطا، انتظار…"></textarea></div>
     @if (key && auth.can('tasks_manage')) {
       <div class="col-12">
         <label class="form-label">زیرتسک‌های مرتبط</label>
@@ -193,6 +194,20 @@ export class TaskForm implements OnInit {
   projects: any[] = []; people: any[] = []; cats: any[] = []; referTargets: any[] = [];
   existingSubtasks: any[] = [];
   parentKey = ''; errors: any = null; err = ''; busy = false; loadingTask = false; taskLoadFailed = false; canEdit = true; heading = 'تعریف تسک';
+  draftRestored = false;
+  private readonly draftKey = 'crm.task_form.draft';
+  saveDraft() {
+    if (this.key || this.parentKey) return;
+    try {
+      if (!this.m.title?.trim() && !this.m.description?.trim()) { localStorage.removeItem(this.draftKey); return; }
+      localStorage.setItem(this.draftKey, JSON.stringify({ title: this.m.title || '', description: this.m.description || '', category: this.m.category || '', priority: this.m.priority || 'medium', type: this.m.type || 'task' }));
+    } catch {}
+  }
+  clearDraft() {
+    try { localStorage.removeItem(this.draftKey); } catch {}
+    this.draftRestored = false;
+    this.m.title = ''; this.m.description = '';
+  }
   get taskPeople() {
     const orgID = Number(this.m?.org_id || 0);
     return this.people.filter(p => !orgID || Number(p.org_id) === orgID);
@@ -216,6 +231,17 @@ export class TaskForm implements OnInit {
     if (!this.key) this.m.assignee_id = +(qp.get('assignee') || 0);
     if (qp.get('title')) this.m.title = qp.get('title');
     if (qp.get('category')) this.m.category = qp.get('category');
+    if (!this.key && !this.parentKey) {
+      try {
+        const raw = localStorage.getItem(this.draftKey);
+        if (raw) {
+          const d = JSON.parse(raw);
+          if (!this.m.title && d.title) { this.m.title = d.title; this.draftRestored = true; }
+          if (!this.m.description && d.description) { this.m.description = d.description; this.draftRestored = true; }
+          if (!this.m.category && d.category) this.m.category = d.category;
+        }
+      } catch {}
+    }
     this.heading = this.key ? 'ویرایش تسک ' + this.key : this.parentKey ? 'افزودن زیرتسک' : this.auth.is('customer') ? 'ثبت درخواست / تسک برای سازمان' : 'تعریف تسک';
     this.api.get('projects').subscribe(p => this.projects = p || []);
     this.api.get('tasks/categories').subscribe(c => this.cats = c);
@@ -296,6 +322,7 @@ export class TaskForm implements OnInit {
     const req = this.key ? this.api.patch(`tasks/${this.key}`, body) : this.api.post('tasks', body);
     req.subscribe({
       next: (r: any) => {
+        if (!this.key && !this.parentKey) { try { localStorage.removeItem(this.draftKey); } catch {} }
         this.toast.ok(this.key ? 'تغییرات ذخیره شد.' : this.parentKey ? 'زیرتسک اضافه شد.' : `تسک ${r.key} ثبت شد.`);
         if (this.key) this.router.navigate(['/tasks', this.key], { replaceUrl: true });
         else if (this.parentKey) this.router.navigate(['/tasks', this.parentKey], { replaceUrl: true });

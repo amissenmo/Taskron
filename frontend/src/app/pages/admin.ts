@@ -491,8 +491,8 @@ export class Audit implements OnInit {
       </div>
       <div class="small text-muted mt-2">آخرین اجرا: {{ (h.last_run || '—') | fa }} · موارد حیاتی: API، دیتابیس و تنظیمات ایجنت</div>
     </div></div>
-    <div class="card"><div class="card-header">نتایج تستها</div><div class="table-responsive"><table class="table table-hover mb-0"><thead><tr>
-      <th>بخش</th><th>کد وضعیت</th><th>نتیجه</th><th>مشکل</th><th>راهکار</th><th>جزئیات</th><th>زمان</th>
+    <div class="card"><div class="card-header d-flex justify-content-between align-items-center"><span>نتایج تست‌ها</span>@if (h.checks?.length) {<span class="badge" [class.bg-success]="allHealthOk(h.checks)" [class.bg-danger]="!allHealthOk(h.checks)">{{ allHealthOk(h.checks) ? 'همهٔ سرویس‌ها سالم' : 'نیاز به بررسی' }}</span>}</div><div class="table-responsive"><table class="table table-hover mb-0"><thead><tr>
+      <th scope="col">بخش</th><th scope="col">کد وضعیت</th><th scope="col">نتیجه</th><th scope="col">مشکل</th><th scope="col">راهکار</th><th scope="col">جزئیات</th><th scope="col">زمان</th>
     </tr></thead><tbody>
       @for (c of h.checks; track $index) {<tr>
         <td class="small fw-bold">{{ c.endpoint }}</td>
@@ -500,7 +500,7 @@ export class Audit implements OnInit {
         <td>@if (c.ok) {<span class="text-success small">سالم</span>} @else {<span class="text-danger small">مشکل دارد</span>}</td>
         <td class="small">{{ c.problem || '—' }}</td><td class="small">{{ c.solution || '—' }}</td>
         <td class="small text-muted">{{ c.detail || '—' }}</td><td class="small text-nowrap">{{ c.checked_at | fa }}</td></tr>}
-      @empty {<tr><td colspan="7" class="text-center text-muted py-4">هنوز تستهایی اجرا نشده است.</td></tr>}
+      @empty {<tr><td colspan="7" class="text-center text-muted py-4">هنوز تستی اجرا نشده است.</td></tr>}
     </tbody></table></div></div>
     } @else {<div class="card card-body text-center text-muted py-5"><span class="spinner-border"></span></div>}
   </div>
@@ -515,6 +515,7 @@ export class ApiExplorer implements OnInit {
   email = signal<any>(null); emailBusy = signal(false);
   emailForm: any = { host: '', port: '465', tls: 'ssl', user: '', pass: '', from: '', report_email: 'nextron.team@gmail.com' };
   health = signal<any>(null); healthBusy = signal(false); healthForm: any = { enabled: false, interval_minutes: 60 };
+  allHealthOk(checks: any[]) { return (checks || []).every((c: any) => !!c?.ok); }
   private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
     this.api.get('admin/api/health').subscribe({ next: (r: any) => this.health.set(r), error: () => {} });
   });

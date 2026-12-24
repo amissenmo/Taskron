@@ -93,9 +93,9 @@ export class Stars { @Input() value: number | null = 0; @Input() editable = fals
 
 @Component({
   selector: 'app-task-table', imports: [RouterLink, Badge, Due, Stars, FaPipe],
-  template: `<div class="table-responsive"><table class="table table-hover align-middle mb-0 task-table-v2"><thead><tr><th style="width:110px">کلید</th><th>عنوان</th>
-  @if (cols.includes('project')) {<th>پروژه</th>} @if (cols.includes('assignee')) {<th>مسئول</th>} @if (cols.includes('holder')) {<th>در دست</th>}
-  <th style="width:130px">وضعیت</th><th style="width:90px">اولویت</th><th style="width:140px">ددلاین</th>@if (purgeable) {<th style="width:44px"></th>}</tr></thead><tbody>
+  template: `<div class="table-responsive"><table class="table table-hover align-middle mb-0 task-table-v2"><thead><tr><th scope="col" style="width:110px">کلید</th><th scope="col">عنوان</th>
+  @if (cols.includes('project')) {<th scope="col">پروژه</th>} @if (cols.includes('assignee')) {<th scope="col">مسئول</th>} @if (cols.includes('holder')) {<th scope="col">در دست</th>}
+  <th scope="col" style="width:130px">وضعیت</th><th scope="col" style="width:90px">اولویت</th><th scope="col" style="width:140px">ددلاین</th>@if (purgeable) {<th scope="col" style="width:48px" aria-label="عملیات"></th>}</tr></thead><tbody>
   @for (t of tasks; track t.id) {
   <!-- the whole row opens the task; nested links/buttons stop propagation -->
   <tr class="clickable-row" [class.row-overdue]="t.is_overdue" [routerLink]="['/tasks', t.key]" [attr.title]="'باز کردن ' + t.key">
@@ -117,9 +117,16 @@ export class Stars { @Input() value: number | null = 0; @Input() editable = fals
     <td><app-badge [value]="t.status" [label]="t.status_label" /></td>
     <td class="small fw-medium pr-{{ t.priority }}">{{ t.priority_label }}</td>
     <td class="small text-nowrap"><app-due [t]="t" /></td>
-    @if (purgeable) {<td class="text-nowrap text-center">
-      <button type="button" class="btn btn-sm btn-link text-danger p-1" title="تخلیه کامل تسک و فایل‌ها"
-              (click)="$event.stopPropagation(); $event.preventDefault(); purge.emit(t)"><i class="bi bi-trash3"></i></button>
+    @if (purgeable) {<td class="text-nowrap text-center position-relative" (click)="$event.stopPropagation(); $event.preventDefault()">
+      <button type="button" class="btn btn-sm btn-link text-secondary p-1" aria-label="منوی عملیات تسک" [attr.aria-expanded]="openMenuId === t.id"
+              (click)="toggleMenu(t.id)"><i class="bi bi-three-dots-vertical"></i></button>
+      @if (openMenuId === t.id) {
+        <div class="dropdown-menu show shadow-sm" style="left:0;right:auto;top:100%;min-width:160px;z-index:20">
+          <button type="button" class="dropdown-item text-danger small" (click)="openMenuId = null; purge.emit(t)">
+            <i class="bi bi-trash3 ms-2"></i>تخلیهٔ کامل تسک
+          </button>
+        </div>
+      }
     </td>}</tr>
   } @empty {<tr><td [attr.colspan]="purgeable ? 9 : 8" class="text-center text-muted py-4">{{ empty }}</td></tr>}
   </tbody></table></div>`,
@@ -128,7 +135,9 @@ export class TaskTable {
   @Input() tasks: any[] = [];
   @Input() empty = 'موردی وجود ندارد.';
   @Input() cols: string[] = ['project', 'assignee'];
-  /** show a per-row purge (trash) button; only the super admin sets this */
+  /** show a per-row purge action inside the three-dot menu; only the super admin sets this */
   @Input() purgeable = false;
   @Output() purge = new EventEmitter<any>();
+  openMenuId: number | string | null = null;
+  toggleMenu(id: number | string) { this.openMenuId = this.openMenuId === id ? null : id; }
 }
