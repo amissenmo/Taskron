@@ -31,6 +31,18 @@ export class Shell implements OnInit, OnDestroy {
   private q$ = new Subject<string>(); private subs: Subscription[] = []; private timer: any;
 
   sections = computed<NavSection[]>(() => allowedSections(this.auth.perms()));
+  collapsedSects = signal<Record<string, boolean>>(this.loadCollapsedSects());
+  private loadCollapsedSects(): Record<string, boolean> {
+    try { return JSON.parse(localStorage.getItem('crm.nav.collapsed') || '{}') || {}; } catch { return {}; }
+  }
+  toggleSect(title: string) {
+    this.collapsedSects.update(m => {
+      const next = { ...m, [title]: !m[title] };
+      try { localStorage.setItem('crm.nav.collapsed', JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }
+  isSectCollapsed(title: string) { return !!this.collapsedSects()[title]; }
   canBack = computed(() => this.cursor() > 0 && this.url() !== '/dashboard');
   crumbs = computed(() => {
     const parts = this.url().split('/').filter(Boolean);

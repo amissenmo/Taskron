@@ -5,12 +5,18 @@
     <small>{{ u.role_label }}@if (u.org) { ({{ u.org }})}</small>
   </div>
   @for (s of sections(); track s.title) {
-    <div class="sect">{{ s.title }}</div>
-    @for (i of s.items; track i.label) {
-      <a class="nav-i" [routerLink]="i.link" [queryParams]="i.query" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
-        <i class="bi bi-{{ i.icon }}"></i><span class="flex-grow-1">{{ i.label }}</span>
-        @if (i.count && counters()[i.count]) {<span class="badge rounded-pill bg-danger">{{ counters()[i.count] | fa }}</span>}
-      </a>
+    <button type="button" class="sect sect-btn w-100 d-flex align-items-center justify-content-between border-0 bg-transparent text-start"
+            (click)="toggleSect(s.title)" [attr.aria-expanded]="!isSectCollapsed(s.title)">
+      <span>{{ s.title }}</span>
+      <i class="bi" [class.bi-chevron-down]="!isSectCollapsed(s.title)" [class.bi-chevron-left]="isSectCollapsed(s.title)" style="font-size:10px;opacity:.7"></i>
+    </button>
+    @if (!isSectCollapsed(s.title)) {
+      @for (i of s.items; track i.label) {
+        <a class="nav-i" [routerLink]="i.link" [queryParams]="i.query" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+          <i class="bi bi-{{ i.icon }}"></i><span class="flex-grow-1">{{ i.label }}</span>
+          @if (i.count && counters()[i.count]) {<span class="badge rounded-pill bg-danger">{{ counters()[i.count] | fa }}</span>}
+        </a>
+      }
     }
   }
 </aside>

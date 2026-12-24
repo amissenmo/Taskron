@@ -93,26 +93,32 @@ export class Stars { @Input() value: number | null = 0; @Input() editable = fals
 
 @Component({
   selector: 'app-task-table', imports: [RouterLink, Badge, Due, Stars, FaPipe],
-  template: `<div class="table-responsive"><table class="table table-hover mb-0"><thead><tr><th>کلید</th><th>عنوان</th>
+  template: `<div class="table-responsive"><table class="table table-hover align-middle mb-0 task-table-v2"><thead><tr><th style="width:110px">کلید</th><th>عنوان</th>
   @if (cols.includes('project')) {<th>پروژه</th>} @if (cols.includes('assignee')) {<th>مسئول</th>} @if (cols.includes('holder')) {<th>در دست</th>}
-  <th>وضعیت</th><th>اولویت</th><th>ددلاین</th>@if (purgeable) {<th style="width:44px"></th>}</tr></thead><tbody>
+  <th style="width:130px">وضعیت</th><th style="width:90px">اولویت</th><th style="width:140px">ددلاین</th>@if (purgeable) {<th style="width:44px"></th>}</tr></thead><tbody>
   @for (t of tasks; track t.id) {
   <!-- the whole row opens the task; nested links/buttons stop propagation -->
-  <tr class="clickable-row" [routerLink]="['/tasks', t.key]" [attr.title]="'باز کردن ' + t.key">
-    <td class="text-nowrap"><span class="mono">{{ t.key }}</span></td>
-    <td><span class="text-dark">@if (t.parent_id) {<i class="bi bi-arrow-return-left text-muted ms-1" title="زیرتسک"></i>}{{ t.title }}</span>
-      @if (t.subtask_count) {<small class="text-muted me-1">({{ t.subtask_done | fa }}/{{ t.subtask_count | fa }} زیرتسک)</small>}
-      @if (t.rating) {<app-stars class="ms-1" [value]="t.rating" [attr.title]="'امتیاز تسک'"></app-stars>}
-      @if (t.category) {<span class="chip">{{ t.category }}</span>}
-      @if (t.attach_count) {<i class="bi bi-paperclip text-muted ms-1" [attr.title]="t.attach_count + ' فایل پیوست'"></i>}</td>
+  <tr class="clickable-row" [class.row-overdue]="t.is_overdue" [routerLink]="['/tasks', t.key]" [attr.title]="'باز کردن ' + t.key">
+    <td class="text-nowrap"><span class="mono task-key-pill">{{ t.key }}</span></td>
+    <td>
+      <div class="fw-semibold task-title-line">@if (t.parent_id) {<i class="bi bi-arrow-return-left text-muted ms-1" title="زیرتسک"></i>}{{ t.title }}</div>
+      @if (t.subtask_count || t.rating || t.category || t.attach_count) {
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-1 small task-meta-line">
+          @if (t.subtask_count) {<span class="text-muted"><i class="bi bi-diagram-2 ms-1"></i>{{ t.subtask_done | fa }}/{{ t.subtask_count | fa }} زیرتسک</span>}
+          @if (t.category) {<span class="chip m-0">{{ t.category }}</span>}
+          @if (t.rating) {<app-stars [value]="t.rating" [attr.title]="'امتیاز تسک'"></app-stars>}
+          @if (t.attach_count) {<span class="text-muted"><i class="bi bi-paperclip ms-1" [attr.title]="t.attach_count + ' فایل پیوست'"></i>{{ t.attach_count | fa }}</span>}
+        </div>
+      }
+    </td>
     @if (cols.includes('project')) {<td class="small">{{ t.project_name || '—' }}</td>}
     @if (cols.includes('assignee')) {<td class="small">{{ t.assignee || '—' }}</td>}
     @if (cols.includes('holder')) {<td class="small">{{ t.holder || '—' }}</td>}
     <td><app-badge [value]="t.status" [label]="t.status_label" /></td>
-    <td class="small pr-{{ t.priority }}">{{ t.priority_label }}</td>
+    <td class="small fw-medium pr-{{ t.priority }}">{{ t.priority_label }}</td>
     <td class="small text-nowrap"><app-due [t]="t" /></td>
-    @if (purgeable) {<td class="text-nowrap">
-      <button type="button" class="btn btn-sm btn-link text-danger p-0" title="تخلیه کامل تسک و فایل‌ها"
+    @if (purgeable) {<td class="text-nowrap text-center">
+      <button type="button" class="btn btn-sm btn-link text-danger p-1" title="تخلیه کامل تسک و فایل‌ها"
               (click)="$event.stopPropagation(); $event.preventDefault(); purge.emit(t)"><i class="bi bi-trash3"></i></button>
     </td>}</tr>
   } @empty {<tr><td [attr.colspan]="purgeable ? 9 : 8" class="text-center text-muted py-4">{{ empty }}</td></tr>}
