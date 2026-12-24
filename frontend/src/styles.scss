@@ -457,6 +457,9 @@ a.card.kpi:hover .v{color:var(--brand)}
 /* ---------- Taskron brand, quick navigation and scoring ---------- */
 :focus-visible{outline:2px solid #2f6fb8!important;outline-offset:2px!important;border-radius:4px}
 [data-theme="dark"] :focus-visible{outline-color:#60a5fa!important}
+[data-theme="dark"] .form-control,[data-theme="dark"] .form-select{border-color:#475569}
+[data-theme="dark"] .card-footer{background-color:#152033!important;border-top-color:#334155}
+[data-theme="dark"] .side{border-left:1px solid #334155}
 .brand-word{display:flex;align-items:center;gap:8px;font-weight:800;font-size:17px;letter-spacing:.3px;color:#fff;direction:ltr;font-family:Vazirmatn,Tahoma,sans-serif}
 .brand-mark{width:23px;height:23px;border-radius:7px;background:linear-gradient(135deg,#5b9bff,#2f6fb8);color:#fff;font-size:13px;display:inline-flex;align-items:center;justify-content:center;font-weight:800}
 .brand-mark-lg{width:36px;height:36px;border-radius:11px;font-size:19px;box-shadow:0 6px 16px rgba(30,78,140,.22)}

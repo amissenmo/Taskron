@@ -79,7 +79,7 @@ export class Points implements OnInit {
   pct(a: number, b: number) { return b ? Math.min(100, Math.round(100 * a / b)) : 0; }
   totalPoints(rows: any[]) { return (rows || []).reduce((acc, r) => acc + Number(r?.points || 0), 0); }
   performance(points: number, threshold: number) {
-    if (!points) return 'نیاز به پیگیری';
+    if (!points) return 'بدون تسک تکمیل‌شده در دوره';
     if (points >= threshold) return 'عالی';
     if (points >= Math.ceil(threshold / 2)) return 'خوب';
     return 'در حال پیشرفت';

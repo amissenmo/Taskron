@@ -10,14 +10,26 @@ import { FaPipe } from './pipes';
   template: `<div class="card agent-card">
   <div class="card-header d-flex justify-content-between align-items-center">
     <span><i class="bi bi-robot ms-1"></i> ایجنت راهکار</span>
-    <button class="btn btn-sm btn-primary" (click)="ask()" [disabled]="busy()">
+    <button class="btn btn-sm btn-primary" (click)="ask()" [disabled]="busy() || (free && !query.trim())">
       @if (busy()) {<span class="spinner-border spinner-border-sm ms-1"></span> در حال بررسی…} @else {<i class="bi bi-lightbulb ms-1"></i>{{ res() ? 'پیشنهاد دوباره' : 'پیشنهاد راهکار' }}}</button>
   </div>
   <div class="card-body">
-    @if (free) {<textarea class="form-control mb-2" rows="3" [(ngModel)]="query" placeholder="مشکل را بنویسید؛ مثلاً: درگاه پرداخت در ساعات شلوغ تایم‌اوت می‌دهد"></textarea>}
+    @if (free) {
+      <textarea class="form-control mb-2" rows="3" [(ngModel)]="query" placeholder="مشکل را بنویسید؛ مثلاً: درگاه پرداخت در ساعات شلوغ تایم‌اوت می‌دهد"></textarea>
+      @if (!res() && !busy()) {
+        <div class="d-flex flex-wrap gap-2 mb-2">
+          @for (ex of samples; track ex) {
+            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" (click)="query = ex">{{ ex }}</button>
+          }
+        </div>
+      }
+    }
     @if (!res() && !busy()) {<p class="small text-muted mb-0">ایجنت تسک‌ها، تیکت‌ها و راه‌حل‌های ثبت‌شده قبلی را بررسی می‌کند و می‌گوید همکاران قبلی با موارد مشابه چگونه برخورد کرده‌اند.</p>}
     @if (res(); as r) {
       <div class="agent-answer">{{ r.answer }}</div>
+      <div class="small text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded px-2 py-1 mt-2">
+        <i class="bi bi-shield-exclamation ms-1"></i>این پاسخ بر اساس سوابق ثبت‌شده تولید شده است؛ پیش از اجرا، صحت آن را بررسی کنید.
+      </div>
       <div class="small text-muted mt-2">موتور: {{ r.engine === 'gapgpt' ? 'گپ جی‌پی‌تی + پایگاه دانش' : 'پایگاه دانش سامانه' }} · {{ r.latency_ms | fa }} میلی‌ثانیه</div>
       @if (r.sources?.length) {<details class="mt-2"><summary class="small">منابع ({{ r.sources.length | fa }})</summary>
         <ul class="small mt-2 mb-0">@for (s of r.sources; track s.id) {<li><b>{{ s.title }}</b> <span class="text-muted">— {{ s.source_ref || s.source_type }} · پسند {{ s.likes | fa }} · عدم‌پسند {{ s.dislikes | fa }}</span></li>}</ul></details>}
@@ -44,6 +56,7 @@ export class AgentPanel implements OnInit {
   private api = inject(ApiService); private toast = inject(ToastService);
   res = signal<any>(null); busy = signal(false);
   query = ''; vote = 0; comment = ''; sending = signal(false); sent = signal(false);
+  samples = ['خطای CORS پس از دیپلوی', 'کندی کوئری در گزارش‌ها', 'عدم دریافت ایمیل گزارش'];
 
   ngOnInit() { this.free = this.free || this.targetType === 'free'; }
   ask() {
