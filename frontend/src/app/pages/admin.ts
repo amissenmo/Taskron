@@ -410,7 +410,7 @@ export class Audit implements OnInit {
   <div class="card-body">
     <div class="row g-2 align-items-end">
       <div class="col-lg-4"><label class="form-label small">کلید API</label>
-        <input type="password" class="form-control form-control-sm" dir="ltr" autocomplete="off" [(ngModel)]="llmForm.api_key"
+        <input type="password" class="form-control form-control-sm" dir="ltr" autocomplete="new-password" [(ngModel)]="llmForm.api_key"
           [placeholder]="llm()?.has_key ? 'برای تغییر، کلید جدید را وارد کنید' : 'کلید ساخته‌شده در gapgpt.ir/platform-v2/tokens'"></div>
       <div class="col-lg-3"><label class="form-label small">آدرس سرویس</label><input class="form-control form-control-sm" dir="ltr" [(ngModel)]="llmForm.base_url" placeholder="https://api.gapgpt.ir/v1"></div>
       <div class="col-lg-3"><label class="form-label small">مدل فعلی</label><input class="form-control form-control-sm mono" dir="ltr" [value]="llm()?.model || ''" readonly></div>
