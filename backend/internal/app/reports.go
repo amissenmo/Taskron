@@ -101,9 +101,13 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, u *User) erro
 		out["subtasks"] = lst("t.parent_id IS NOT NULL AND t.assignee_id=? AND t.status NOT IN ('done','rejected')", "(t.due_date IS NULL), t.due_date", 10, u.ID)
 	}
 	if !u.Is(CUS) { // the expert sees their own score and rewards on the dashboard
-		var total int64
-		dbQueryRow(ctx, s.DB, `SELECT COALESCE(sum(points),0) FROM staff_points WHERE user_id=?/*$1*/`, u.ID).Scan(&total)
-		out["my_points"] = H{"total": total, "threshold": s.rewardThreshold(ctx)}
+		var total, month, week int64
+		dbQueryRow(ctx, s.DB, `SELECT
+			COALESCE(sum(points),0),
+			COALESCE(sum(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) THEN points ELSE 0 END),0),
+			COALESCE(sum(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN points ELSE 0 END),0)
+			FROM staff_points WHERE user_id=?/*$1*/`, u.ID).Scan(&total, &month, &week)
+		out["my_points"] = H{"total": total, "month": month, "week": week}
 		out["my_rewards"], _ = s.list(ctx, `SELECT id, title, amount, note, created_at FROM staff_rewards WHERE user_id=?/*$1*/ ORDER BY created_at DESC LIMIT 5`, u.ID)
 	}
 	for _, key := range []string{"my_tickets", "queue"} {
@@ -621,6 +625,10 @@ func (s *Server) counters(w http.ResponseWriter, r *http.Request, u *User) error
 	if u.Is(SA) {
 		sa = 1
 	}
+	inboxCond := `(current_holder_id=?/*$1*/ OR assignee_id=?/*$1*/) AND status NOT IN ('done','rejected')`
+	if u.IsManager() {
+		inboxCond = `(assignee_id=?/*$1*/ OR (current_holder_id=?/*$1*/ AND creator_id<>?/*$1*/)) AND status NOT IN ('done','rejected')`
+	}
 	letterPerm := `AND (n.link NOT LIKE '/letters/%' OR EXISTS (SELECT 1 FROM letters l WHERE CONCAT('/letters/', l.id) = n.link AND (l.from_id=?/*$1*/ OR l.reviewer_id=?/*$1*/ OR ?/*$2*/=1)))`
 	c, err := s.one(r.Context(), `SELECT (SELECT count(*) FROM notifications n WHERE n.user_id=?/*$1*/ AND n.read_at IS NULL
 			AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='notification' AND d.message_id=n.id)
@@ -631,7 +639,7 @@ func (s *Server) counters(w http.ResponseWriter, r *http.Request, u *User) error
 			AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='notification' AND d.message_id=n.id) `+letterPerm+`) AS letters,
 		(SELECT count(*) FROM notifications n WHERE n.user_id=?/*$1*/ AND n.read_at IS NULL AND n.link LIKE '/followups%'
 			AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='notification' AND d.message_id=n.id)) AS followups,
-		(SELECT count(*) FROM tasks WHERE (current_holder_id=?/*$1*/ OR assignee_id=?/*$1*/) AND status NOT IN ('done','rejected')) AS inbox`, u.ID, sa)
+		(SELECT count(*) FROM tasks WHERE `+inboxCond+`) AS inbox`, u.ID, sa)
 	if err != nil {
 		return err
 	}
