@@ -103,10 +103,11 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, u *User) erro
 	if !u.Is(CUS) { // the expert sees their own score and rewards on the dashboard
 		var total, month, week int64
 		dbQueryRow(ctx, s.DB, `SELECT
-			COALESCE(sum(points),0),
-			COALESCE(sum(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) THEN points ELSE 0 END),0),
-			COALESCE(sum(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN points ELSE 0 END),0)
-			FROM staff_points WHERE user_id=?/*$1*/`, u.ID).Scan(&total, &month, &week)
+			COALESCE(sum(p.points),0),
+			COALESCE(sum(CASE WHEN p.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) THEN p.points ELSE 0 END),0),
+			COALESCE(sum(CASE WHEN p.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN p.points ELSE 0 END),0)
+			FROM staff_points p JOIN tasks t ON t.id=p.task_id
+			WHERE p.user_id=?/*$1*/ AND t.status='done'`, u.ID).Scan(&total, &month, &week)
 		out["my_points"] = H{"total": total, "month": month, "week": week}
 		out["my_rewards"], _ = s.list(ctx, `SELECT id, title, amount, note, created_at FROM staff_rewards WHERE user_id=?/*$1*/ ORDER BY created_at DESC LIMIT 5`, u.ID)
 	}
