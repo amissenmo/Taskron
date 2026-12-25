@@ -1006,11 +1006,75 @@ export class Notifications implements OnInit {
     </div>
     <label class="form-label mt-2">تکرار رمز جدید</label><input type="password" class="form-control mb-1" autocomplete="new-password" [(ngModel)]="p.new_password2"><app-ferr [errors]="errors" name="new_password2" />
     @if (p.new_password2 && p.new_password1 !== p.new_password2) {<div class="small text-danger mt-1">رمز جدید و تکرار آن یکسان نیستند.</div>}
-    <button class="btn btn-primary mt-3" [disabled]="!canSave()" (click)="save()">تغییر رمز</button></div></div></div></div>`,
+    <button class="btn btn-primary mt-3" [disabled]="!canSave()" (click)="save()">تغییر رمز</button></div></div></div>
+  <div class="col-lg-10"><div class="card"><div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-shield-lock ms-1"></i>تایید دومرحله‌ای (2FA — سازگار با Passwords آیفون و Google Authenticator)</span>
+    <span class="badge" [class.bg-success]="totpEnabled()" [class.bg-secondary]="!totpEnabled()">{{ totpEnabled() ? 'فعال' : 'غیرفعال' }}</span>
+  </div><div class="card-body">
+    @if (!totpEnabled() && !setupData()) {
+      <p class="small text-muted mb-3">برای افزایش امنیت حساب، ورود دومرحله‌ای را با اپ Passwords آیفون یا Google Authenticator فعال کنید (کاملاً رایگان و آفلاین).</p>
+      <button type="button" class="btn btn-outline-primary btn-sm" [disabled]="totpBusy()" (click)="startTotp()">شروع راه‌اندازی 2FA</button>
+    }
+    @if (setupData(); as sd) {
+      <div class="alert alert-info small">
+        <div class="mb-2"><b>مرحله ۱:</b> کلید زیر را در اپ <b>Passwords آیفون</b> یا <b>Google Authenticator</b> اضافه کنید:</div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+          <code class="px-2 py-1 rounded bg-light text-dark" dir="ltr">{{ sd.secret }}</code>
+          <a class="btn btn-sm btn-outline-dark" [href]="sd.otpauth_url">باز کردن مستقیم در اپ احراز هویت</a>
+        </div>
+        <div class="mt-2"><b>مرحله ۲:</b> کد ۶ رقمی نمایش‌داده‌شده را وارد کنید و فعال‌سازی را بزنید:</div>
+        <div class="d-flex flex-wrap gap-2 mt-2 align-items-center">
+          <input class="form-control form-control-sm" dir="ltr" style="max-width:160px" [(ngModel)]="totpCode" placeholder="123456" autocomplete="one-time-code">
+          <button type="button" class="btn btn-sm btn-primary" [disabled]="totpBusy() || !totpCode.trim()" (click)="enableTotp()">تأیید و فعال‌سازی</button>
+          <button type="button" class="btn btn-sm btn-light" (click)="setupData.set(null); totpCode = ''">انصراف</button>
+        </div>
+      </div>
+    }
+    @if (recoveryCodes().length) {
+      <div class="alert alert-warning small mt-3">
+        <div class="fw-bold mb-2">کدهای بازیابی یک‌بارمصرف (همین یک بار نمایش داده می‌شوند — در جای امن ذخیره کنید):</div>
+        <div class="d-flex flex-wrap gap-2" dir="ltr">
+          @for (c of recoveryCodes(); track c) {<code class="px-2 py-1 rounded bg-light text-dark">{{ c }}</code>}
+        </div>
+      </div>
+    }
+    @if (totpEnabled()) {
+      <p class="small text-muted mb-2">تایید دومرحله‌ای روی حساب شما فعال است. برای غیرفعال کردن، کد ۶ رقمی یا یکی از کدهای بازیابی را وارد کنید.</p>
+      <div class="d-flex flex-wrap gap-2 align-items-center">
+        <input class="form-control form-control-sm" dir="ltr" style="max-width:180px" [(ngModel)]="totpCode" placeholder="کد ۶ رقمی / بازیابی">
+        <button type="button" class="btn btn-sm btn-outline-danger" [disabled]="totpBusy() || !totpCode.trim()" (click)="disableTotp()">غیرفعال کردن 2FA</button>
+      </div>
+    }
+  </div></div></div></div>`,
 })
-export class Profile {
+export class Profile implements OnInit {
   private api = inject(ApiService); private dialog = inject(DialogService); private toast = inject(ToastService);
   u = inject(AuthService).user(); p: any = { old_password: '', new_password1: '', new_password2: '' }; errors: any = null;
+  totpEnabled = signal(false); totpBusy = signal(false); setupData = signal<any>(null); recoveryCodes = signal<string[]>([]); totpCode = '';
+  ngOnInit() {
+    this.api.get('auth/2fa/status').subscribe({ next: (r: any) => this.totpEnabled.set(!!r.enabled), error: () => {} });
+  }
+  startTotp() {
+    this.totpBusy.set(true);
+    this.api.post('auth/2fa/setup', {}).subscribe({
+      next: (r: any) => { this.totpBusy.set(false); this.setupData.set(r); this.totpCode = ''; this.recoveryCodes.set([]); },
+      error: e => { this.totpBusy.set(false); this.toast.error(e); },
+    });
+  }
+  enableTotp() {
+    this.totpBusy.set(true);
+    this.api.post('auth/2fa/enable', { code: this.totpCode.trim() }).subscribe({
+      next: (r: any) => { this.totpBusy.set(false); this.totpEnabled.set(true); this.setupData.set(null); this.totpCode = ''; this.recoveryCodes.set(r.recovery_codes || []); this.toast.ok(r.detail); },
+      error: e => { this.totpBusy.set(false); this.toast.error(e); },
+    });
+  }
+  disableTotp() {
+    this.totpBusy.set(true);
+    this.api.post('auth/2fa/disable', { code: this.totpCode.trim() }).subscribe({
+      next: (r: any) => { this.totpBusy.set(false); this.totpEnabled.set(false); this.totpCode = ''; this.recoveryCodes.set([]); this.toast.ok(r.detail); },
+      error: e => { this.totpBusy.set(false); this.toast.error(e); },
+    });
+  }
   canSave() { return !!(this.p.old_password && (this.p.new_password1 || '').length >= 8 && this.p.new_password1 === this.p.new_password2); }
   save() { this.api.post('auth/password', this.p).subscribe({ next: (r: any) => { this.toast.ok(r.detail); this.p = {}; this.errors = null; }, error: e => { this.errors = e.error?.errors; this.toast.error(e); } }); }
 }

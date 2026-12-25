@@ -38,8 +38,9 @@ export class AuthService {
   can(p: string): boolean { return !!this.perms()[p]; }
   is(...roles: string[]): boolean { return roles.includes(this.user()?.role || ''); }
 
-  login(username: string, password: string, remember: boolean) {
-    return this.http.post<any>('/api/auth/login', { username, password }).pipe(tap(r => {
+  login(username: string, password: string, remember: boolean, totp_code = '') {
+    return this.http.post<any>('/api/auth/login', { username, password, totp_code }).pipe(tap(r => {
+      if (r?.require_2fa) return;
       this.clear();
       const s = remember ? localStorage : sessionStorage;
       s.setItem(ACCESS, r.access); s.setItem(REFRESH, r.refresh);

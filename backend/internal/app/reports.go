@@ -44,8 +44,13 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, u *User) erro
 		}
 		return items
 	}
-	out["inbox"] = lst("(t.current_holder_id=? OR t.assignee_id=?) AND t.status NOT IN ('done','rejected')",
-		"FIELD(t.priority,'critical','high','medium','low'), (t.due_date IS NULL), t.due_date", 12, u.ID, u.ID)
+	if u.IsManager() {
+		out["inbox"] = lst("(t.assignee_id=? OR (t.current_holder_id=? AND t.creator_id<>?)) AND t.status NOT IN ('done','rejected')",
+			"FIELD(t.priority,'critical','high','medium','low'), (t.due_date IS NULL), t.due_date", 12, u.ID, u.ID, u.ID)
+	} else {
+		out["inbox"] = lst("(t.current_holder_id=? OR t.assignee_id=?) AND t.status NOT IN ('done','rejected')",
+			"FIELD(t.priority,'critical','high','medium','low'), (t.due_date IS NULL), t.due_date", 12, u.ID, u.ID)
+	}
 	out["overdue"] = lst("t.status NOT IN ('done','rejected') AND t.due_date < CURRENT_DATE", "t.due_date", 8)
 	switch u.Role {
 	case SA:

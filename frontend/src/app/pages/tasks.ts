@@ -349,7 +349,10 @@ export class TaskDetail implements OnInit {
   resolutionItems = computed(() => {
     const raw = (this.d()?.task?.resolution || '').trim();
     if (!raw) return [] as { text: string; hours: number }[];
-    const blocks = raw.split(/\n{2,}/).map((b: string) => b.trim()).filter(Boolean);
+    const sep = '\n\n---RES---\n\n';
+    const blocks = raw.includes('---RES---')
+      ? raw.split(/\r?\n\r?\n---RES---\r?\n\r?\n/).map((b: string) => b.trim()).filter(Boolean)
+      : [raw];
     const parsed = blocks.map((b: string) => {
       const m = b.match(/(?:\r?\n)?\[ساعت:\s*([\d.]+)\]\s*$/);
       if (m) return { text: b.slice(0, m.index).trim(), hours: Number(m[1]) || 0 };
@@ -506,7 +509,7 @@ export class TaskDetail implements OnInit {
   private serializeResolutions(items: { text: string; hours: number }[]) {
     const resolution = items
       .map(it => it.hours > 0 ? `${it.text.trim()}\n[ساعت: ${it.hours}]` : it.text.trim())
-      .join('\n\n');
+      .join('\n\n---RES---\n\n');
     const spent_hours = Math.round(items.reduce((acc, it) => acc + (Number(it.hours) || 0), 0) * 100) / 100;
     return { resolution, spent_hours };
   }

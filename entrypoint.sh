@@ -35,7 +35,15 @@ export DB_PORT=3306
 export DB_NAME=crm
 export DB_USER=admin
 export DB_PASSWORD="${MYSQL_PASSWORD}"
-export JWT_SECRET="${JWT_SECRET:-QhIgGnrHCRS8torOTyMllU2fEttkK9h4GBPb0vnRizeqntdKDdQxDNgymmhJ0S9t}"
+if [ -z "${JWT_SECRET:-}" ]; then
+  if command -v openssl >/dev/null 2>&1; then
+    JWT_SECRET="$(openssl rand -hex 32)"
+  else
+    JWT_SECRET="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  fi
+  echo "[crm] WARNING: JWT_SECRET not set; generated random runtime secret (set JWT_SECRET env var in PaaS panel for persistent sessions)" >&2
+fi
+export JWT_SECRET
 export ADDR=:8080
 export WEB_DIR=/app/web
 export DATA_DIR="${DATA_ROOT}"

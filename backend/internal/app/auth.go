@@ -107,7 +107,11 @@ func ipThrottled(ip string) bool {
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
-	var in struct{ Username, Password string }
+	var in struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+		TotpCode string `json:"totp_code"`
+	}
 	if err := decode(r, &in); err != nil {
 		return err
 	}
@@ -151,6 +155,16 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	}
 	if !active {
 		return fail("حساب کاربری شما غیرفعال است. با مدیر سازمان تماس بگیرید.")
+	}
+	if _, totpEnabled, _, _ := s.getTOTPRecord(r.Context(), id); totpEnabled {
+		if strings.TrimSpace(in.TotpCode) == "" {
+			writeJSON(w, 200, H{"require_2fa": true, "detail": "کد ۶ رقمی تایید دومرحله‌ای (یا کد بازیابی) را وارد کنید."})
+			return nil
+		}
+		ok, _, _ := s.verifyUserTOTPOrRecovery(r.Context(), id, in.TotpCode)
+		if !ok {
+			return fail("کد تایید دومرحله‌ای نادرست یا منقضی شده است.")
+		}
 	}
 	dbExec(r.Context(), s.DB, `UPDATE users SET failed_logins=0, locked_until=NULL, last_login=now() WHERE id=?/*$1*/`, id)
 	forgetUser(id)

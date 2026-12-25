@@ -45,6 +45,14 @@ import { AuthService } from '../core/auth.service';
           <button class="btn btn-outline-secondary" type="button" (click)="show = !show" [attr.aria-label]="show ? 'پنهان کردن رمز' : 'نمایش رمز'"><i class="bi" [class.bi-eye]="!show" [class.bi-eye-slash]="show"></i></button>
         </div>
 
+        @if (need2fa()) {
+          <label class="form-label" for="totp">کد تایید دومرحله‌ای (یا کد بازیابی)</label>
+          <div class="input-group input-group-lg mb-3">
+            <span class="input-group-text"><i class="bi bi-shield-lock"></i></span>
+            <input id="totp" class="form-control text-center" dir="ltr" name="totp" [(ngModel)]="totpCode" autocomplete="one-time-code" inputmode="numeric" placeholder="123456">
+          </div>
+        }
+
         <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
           <div class="form-check"><input class="form-check-input" type="checkbox" id="rem" name="remember" [(ngModel)]="remember"><label class="form-check-label small" for="rem">مرا به خاطر بسپار</label></div>
           <span class="small text-muted">فراموشی رمز: تماس با مدیر سازمان</span>
@@ -66,13 +74,19 @@ import { AuthService } from '../core/auth.service';
 })
 export class Login {
   private auth = inject(AuthService); private route = inject(ActivatedRoute);
-  username = ''; password = ''; remember = false; show = false;
-  busy = signal(false); error = signal('');
+  username = ''; password = ''; totpCode = ''; remember = false; show = false;
+  busy = signal(false); error = signal(''); need2fa = signal(false);
   submit() {
     if (!this.username || !this.password) { this.error.set('نام کاربری و رمز عبور را وارد کنید.'); return; }
+    if (this.need2fa() && !this.totpCode.trim()) { this.error.set('کد ۶ رقمی تایید دومرحله‌ای یا کد بازیابی را وارد کنید.'); return; }
     this.busy.set(true); this.error.set('');
-    this.auth.login(this.username, this.password, this.remember).subscribe({
-      next: () => {
+    this.auth.login(this.username, this.password, this.remember, this.totpCode.trim()).subscribe({
+      next: (r: any) => {
+        if (r?.require_2fa) {
+          this.busy.set(false);
+          this.need2fa.set(true);
+          return;
+        }
         const n = this.route.snapshot.queryParamMap.get('next');
         const requested = n && n !== '/' ? n : '/dashboard';
         try {

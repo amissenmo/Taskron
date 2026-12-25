@@ -127,7 +127,11 @@ func (s *Server) taskFilters(r *http.Request, u *User) (*Where, H) {
 		case "created":
 			wh.Add("t.creator_id=?", u.ID)
 		case "inbox":
-			wh.Add("(t.current_holder_id=? OR t.assignee_id=? OR (t.parent_id IS NOT NULL AND t.assignee_id IS NULL AND t.current_holder_id IS NULL AND t.parent_id IN (SELECT id FROM tasks WHERE current_holder_id=? OR assignee_id=?))) AND t.status NOT IN ('done','rejected')", u.ID, u.ID, u.ID, u.ID)
+			if u.IsManager() {
+				wh.Add("(t.assignee_id=? OR (t.current_holder_id=? AND t.creator_id<>?)) AND t.status NOT IN ('done','rejected')", u.ID, u.ID, u.ID)
+			} else {
+				wh.Add("(t.current_holder_id=? OR t.assignee_id=? OR (t.parent_id IS NOT NULL AND t.assignee_id IS NULL AND t.current_holder_id IS NULL AND t.parent_id IN (SELECT id FROM tasks WHERE current_holder_id=? OR assignee_id=?))) AND t.status NOT IN ('done','rejected')", u.ID, u.ID, u.ID, u.ID)
+			}
 		}
 	}
 	for _, d := range []struct{ key, cond, label string }{{"due_from", "t.due_date >= ?", "ددلاین از"}, {"due_to", "t.due_date <= ?", "ددلاین تا"},
