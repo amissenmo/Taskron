@@ -36,7 +36,7 @@ import { Loading, Pager } from '../shared/ui';
   <div class="table-responsive"><table class="table table-hover mb-0"><thead><tr>
     <th>رتبه</th><th>کارشناس</th><th>نقش</th><th>واحد</th><th>امتیاز</th><th>تسکهای امتیازدار</th><th>نوع عملکرد</th>
   </tr></thead><tbody>
-    @for (r of filteredSummary(d.summary); track r.id; let i = $index) {<tr [class.rank-1]="i === 0 && r.points > 0">
+    @for (r of filteredSummary(d.summary); track r.id; let i = $index) {<tr style="cursor:pointer" [class.table-active]="selectedUser() === r.name" [class.rank-1]="i === 0 && r.points > 0" (click)="toggleUser(r.name)">
       <td>{{ i + 1 | fa }}</td><td><b>{{ r.name }}</b></td><td class="small">{{ r.role_label }}</td><td class="small">{{ r.unit || '—' }}</td>
       <td><b class="pts">{{ r.points | fa }}</b></td><td>{{ r.entries | fa }}</td>
       <td><span class="badge" [class.bg-success-subtle]="r.points >= d.threshold" [class.bg-primary-subtle]="r.points > 0 && r.points < d.threshold" [class.bg-secondary-subtle]="r.points === 0">{{ performance(r.points, d.threshold) }}</span></td></tr>}
@@ -45,9 +45,9 @@ import { Loading, Pager } from '../shared/ui';
 </div>
 }
 
-<div class="card"><div class="card-header">{{ d.can_report ? 'آخرین امتیازهای تسکها' : 'امتیازهای تسکهای من' }}</div>
+<div class="card"><div class="card-header d-flex justify-content-between align-items-center"><span>{{ d.can_report ? 'آخرین امتیازهای تسکها' : 'امتیازهای تسکهای من' }}@if (selectedUser()) { <span class="badge bg-primary-subtle text-primary me-2">{{ selectedUser() }}</span>}</span>@if (selectedUser()) {<button type="button" class="btn btn-sm btn-outline-secondary" (click)="selectedUser.set('')">نمایش همه</button>}</div>
   <div class="table-responsive"><table class="table table-hover mb-0"><thead><tr><th>تسک</th><th>کارشناس</th><th>امتیاز</th><th>توضیح</th><th>تاریخ</th></tr></thead><tbody>
-    @for (p of filteredEntries(d.results); track p.id) {<tr>
+    @for (p of filteredEntries(d.results); track p.id) {<tr [style.cursor]="p.task_key ? 'pointer' : 'default'" [routerLink]="p.task_key ? ['/tasks', p.task_key] : null">
       <td class="small">@if (p.task_key) {<a class="mono" [routerLink]="['/tasks', p.task_key]">{{ p.task_key }}</a>@if (p.task_title) {<div class="text-muted">{{ p.task_title }}</div>}} @else {<span class="text-muted">—</span>}</td>
       <td class="small">{{ p.user }}</td><td><span class="pts">+{{ p.points | fa }}</span></td><td class="small">{{ p.note || '—' }}</td><td class="small text-nowrap">{{ p.created_at | fa }}</td></tr>}
     @empty {<tr><td colspan="5" class="text-center text-muted py-4">هنوز امتیازی ثبت نشده است.</td></tr>}
@@ -60,6 +60,10 @@ export class Points implements OnInit {
   private api = inject(ApiService); private toast = inject(ToastService);
   data = signal<any>(null);
   q = '';
+  selectedUser = signal('');
+  toggleUser(name: string) {
+    this.selectedUser.set(this.selectedUser() === name ? '' : name);
+  }
   filteredSummary(list: any[]) {
     const query = this.q.trim().toLowerCase();
     if (!query) return list || [];
@@ -67,8 +71,12 @@ export class Points implements OnInit {
   }
   filteredEntries(list: any[]) {
     const query = this.q.trim().toLowerCase();
-    if (!query) return list || [];
-    return (list || []).filter((p: any) => `${p.task_key || ''} ${p.task_title || ''} ${p.user || ''} ${p.note || ''}`.toLowerCase().includes(query));
+    const sel = this.selectedUser();
+    return (list || []).filter((p: any) => {
+      if (sel && p.user !== sel) return false;
+      if (!query) return true;
+      return `${p.task_key || ''} ${p.task_title || ''} ${p.user || ''} ${p.note || ''}`.toLowerCase().includes(query);
+    });
   }
 
   private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
