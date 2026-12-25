@@ -15,24 +15,24 @@
 </div>
 
 @if (d.my_points && !auth.is('customer')) {
-<div class="card my-score-strip mb-4"><div class="card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2 gap-md-3">
-  <div class="d-flex align-items-center gap-2">
-    <div class="i" style="background:#fff4e0;color:#9a5b00;width:36px;height:36px;font-size:17px;flex-shrink:0"><i class="bi bi-award"></i></div>
-    <div class="d-flex align-items-baseline gap-2">
-      <span class="small text-muted">امتیاز کل</span>
-      <span class="fs-5 fw-bold">{{ d.my_points.total | fa }}</span>
+<div class="card my-score-strip mb-4"><div class="card-body py-3 px-3">
+  <div class="row g-3 align-items-center">
+    <div class="col-6 col-md-3 d-flex align-items-center gap-2">
+      <div class="i" style="background:#fff4e0;color:#9a5b00;width:38px;height:38px;font-size:17px;flex-shrink:0"><i class="bi bi-award"></i></div>
+      <div class="lh-sm"><div class="small text-muted">امتیاز کل</div><div class="fs-5 fw-bold">{{ d.my_points.total | fa }}</div></div>
+    </div>
+    <div class="col-6 col-md-3 d-flex align-items-center gap-2">
+      <div class="i" style="background:rgba(13,110,253,.1);color:#0d6efd;width:38px;height:38px;font-size:16px;flex-shrink:0"><i class="bi bi-calendar3"></i></div>
+      <div class="lh-sm"><div class="small text-muted">۳۰ روز اخیر</div><div class="fs-5 fw-bold">{{ (d.my_points.month || 0) | fa }}</div></div>
+    </div>
+    <div class="col-6 col-md-3 d-flex align-items-center gap-2">
+      <div class="i" style="background:rgba(25,135,84,.1);color:#198754;width:38px;height:38px;font-size:16px;flex-shrink:0"><i class="bi bi-lightning-charge"></i></div>
+      <div class="lh-sm"><div class="small text-muted">۷ روز اخیر</div><div class="fs-5 fw-bold">{{ (d.my_points.week || 0) | fa }}</div></div>
+    </div>
+    <div class="col-6 col-md-3 d-flex align-items-center justify-content-md-end gap-2">
+      <a class="btn btn-sm btn-outline-primary px-3" routerLink="/points"><i class="bi bi-list-check ms-1"></i>جزئیات امتیاز</a>
     </div>
   </div>
-  <div class="d-flex flex-wrap align-items-center justify-content-center gap-2 flex-grow-1">
-    <span class="badge rounded-pill fw-normal px-3 py-1" style="background:var(--surface-2,rgba(13,110,253,.09));color:var(--text,inherit);border:1px solid var(--border,rgba(13,110,253,.2));font-size:12px">
-      <i class="bi bi-calendar3 ms-1 text-primary"></i>۳۰ روز اخیر: <b>{{ (d.my_points.month || 0) | fa }}</b>
-    </span>
-    <span class="badge rounded-pill fw-normal px-3 py-1" style="background:var(--surface-2,rgba(25,135,84,.09));color:var(--text,inherit);border:1px solid var(--border,rgba(25,135,84,.22));font-size:12px">
-      <i class="bi bi-lightning-charge ms-1 text-success"></i>۷ روز اخیر: <b>{{ (d.my_points.week || 0) | fa }}</b>
-    </span>
-    @if (d.my_rewards?.length) {<span class="small text-muted px-1">آخرین پاداش: {{ d.my_rewards[0].title }}</span>}
-  </div>
-  <a class="btn btn-sm btn-outline-primary flex-shrink-0" routerLink="/points" style="font-size:12px;padding:5px 12px"><i class="bi bi-list-check ms-1"></i>جزئیات امتیاز</a>
 </div></div>
 }
 
