@@ -1016,25 +1016,25 @@ export class Notifications implements OnInit {
       <button type="button" class="btn btn-outline-primary btn-sm" [disabled]="totpBusy()" (click)="startTotp()">شروع راه‌اندازی 2FA</button>
     }
     @if (setupData(); as sd) {
-      <div class="alert alert-info small">
+      <div class="p-3 rounded small" style="background:var(--surface-2, rgba(13,110,253,.08));border:1px solid var(--border, rgba(13,110,253,.25));color:var(--text, inherit)">
         <div class="mb-2"><b>مرحله ۱:</b> کلید زیر را در اپ <b>Passwords آیفون</b> یا <b>Google Authenticator</b> اضافه کنید:</div>
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-          <code class="px-2 py-1 rounded bg-light text-dark" dir="ltr">{{ sd.secret }}</code>
-          <a class="btn btn-sm btn-outline-dark" [href]="sd.otpauth_url">باز کردن مستقیم در اپ احراز هویت</a>
+          <code class="px-2 py-1 rounded user-select-all" dir="ltr" style="background:var(--surface, #fff);color:var(--text, inherit);border:1px solid var(--border, #dee2e6)">{{ sd.secret }}</code>
+          <a class="btn btn-sm btn-outline-primary" [href]="sd.otpauth_url">باز کردن مستقیم در اپ احراز هویت</a>
         </div>
         <div class="mt-2"><b>مرحله ۲:</b> کد ۶ رقمی نمایش‌داده‌شده را وارد کنید و فعال‌سازی را بزنید:</div>
         <div class="d-flex flex-wrap gap-2 mt-2 align-items-center">
           <input class="form-control form-control-sm" dir="ltr" style="max-width:160px" [(ngModel)]="totpCode" placeholder="123456" autocomplete="one-time-code">
           <button type="button" class="btn btn-sm btn-primary" [disabled]="totpBusy() || !totpCode.trim()" (click)="enableTotp()">تأیید و فعال‌سازی</button>
-          <button type="button" class="btn btn-sm btn-light" (click)="setupData.set(null); totpCode = ''">انصراف</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="setupData.set(null); totpCode = ''">انصراف</button>
         </div>
       </div>
     }
     @if (recoveryCodes().length) {
-      <div class="alert alert-warning small mt-3">
+      <div class="p-3 rounded small mt-3" style="background:var(--surface-2, rgba(255,193,7,.12));border:1px solid rgba(255,193,7,.45);color:var(--text, inherit)">
         <div class="fw-bold mb-2">کدهای بازیابی یک‌بارمصرف (همین یک بار نمایش داده می‌شوند — در جای امن ذخیره کنید):</div>
         <div class="d-flex flex-wrap gap-2" dir="ltr">
-          @for (c of recoveryCodes(); track c) {<code class="px-2 py-1 rounded bg-light text-dark">{{ c }}</code>}
+          @for (c of recoveryCodes(); track c) {<code class="px-2 py-1 rounded user-select-all" style="background:var(--surface, #fff);color:var(--text, inherit);border:1px solid var(--border, #dee2e6)">{{ c }}</code>}
         </div>
       </div>
     }

@@ -258,8 +258,11 @@ html[data-theme="dark"] [style*="background:#e8f0fb"]{background:#203d66!importa
 html[data-theme="dark"] [style*="background:#fff4e0"]{background:#563f16!important;color:#ffd98a!important}
 html[data-theme="dark"] [style*="background:#f1e9fd"]{background:#3d2a63!important;color:#dcc6ff!important}
 html[data-theme="dark"] [style*="background:#fde8e8"]{background:#54222a!important;color:#ffb3bd!important}
-.topbar{height:60px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:16px;padding:0 24px;position:sticky;top:0;z-index:1020}
-.topbar .search{flex:1;max-width:520px;position:relative}
+.topbar{height:60px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 20px;position:sticky;top:0;z-index:1020}
+.topbar .search{flex:1 1 260px;max-width:520px;min-width:160px;position:relative}
+.topbar .me-auto{margin-right:auto!important;margin-left:0!important;flex-shrink:0}
+.topbar .icon-btn{width:36px;height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;flex-shrink:0}
+.topbar .me-auto>a{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px}
 .topbar .search input{background:#f3f5f8;border:1px solid transparent;padding-right:36px}
 .topbar .search input:focus{background:#fff;border-color:#b8cbe6;box-shadow:none}
 .topbar .search>i{position:absolute;right:12px;top:9px;color:#94a3b8}
@@ -416,7 +419,7 @@ a.card.kpi:hover .v{color:var(--brand)}
 @media(max-width:767px){
   .topbar{height:auto;min-height:58px;flex-wrap:wrap;gap:8px;row-gap:10px;padding:10px 12px}
   .topbar .search{order:1;flex:1 0 100%;width:100%;max-width:none}
-  .topbar .me-auto{min-width:0;gap:10px!important;align-items:center}
+  .topbar .me-auto{min-width:0;gap:10px!important;align-items:center;margin-right:auto!important;margin-left:0!important}
   .topbar .me-auto>a,.topbar .user-menu>a{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;border-radius:8px}
   .topbar .icon-btn{width:34px;height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center}
   .topbar .avatar{width:32px;height:32px;font-size:13px}
