@@ -15,17 +15,16 @@ import { Loading, Pager } from '../shared/ui';
   selector: 'app-points', imports: [FormsModule, RouterLink, FaPipe, Pager, Loading],
   template: `
 <div class="page-head"><div><h1>گزارش امتیازها و عملکرد</h1>
-  <div class="sub">امتیازها فقط از ستارههایی که ایجادکننده هنگام تعریف تسک میدهد بهدست میآیند و پس از انجام تسک به مسئول آن افزوده میشوند.</div></div></div>
+  <div class="sub">امتیازها فقط از ستاره هایی که ایجادکننده هنگام تعریف تسک می دهد به دست می آیند و پس از انجام تسک به مسئول آن افزوده می شوند.</div></div></div>
 @if (data(); as d) {
 <div class="row g-3 mb-4">
   <div class="col-md-4"><div class="card kpi"><div><div class="l">امتیاز من</div><div class="v">{{ d.my_total | fa }}</div>
-    <small class="text-muted">هر تسک انجامشده تا ۵ امتیاز</small></div>
+    <small class="text-muted">هر تسک انجام شده تا ۵ امتیاز</small></div>
     <div class="i" style="background:#fff4e0;color:#9a5b00"><i class="bi bi-star-fill"></i></div></div></div>
-  <div class="col-md-4"><div class="card kpi"><div><div class="l">مجموع امتیاز ثبت‌شده</div><div class="v">{{ totalPoints(d.summary) | fa }}</div>
-    <small class="text-muted">بدون سقف امتیاز</small></div>
+  <div class="col-md-4"><div class="card kpi"><div><div class="l">مجموع امتیاز ثبت شده</div><div class="v">{{ totalPoints(d.summary) | fa }}</div></div>
     <div class="i" style="background:#e4f6ec;color:#17723f"><i class="bi bi-trophy"></i></div></div></div>
-  <div class="col-md-4"><div class="card kpi"><div><div class="l">تعداد ارزیابیها</div><div class="v">{{ d.summary?.length ? (d.summary[0].entries | fa) : '۰' }}</div>
-    <small class="text-muted">تعداد تسکهای امتیازدار</small></div>
+  <div class="col-md-4"><div class="card kpi"><div><div class="l">تعداد ارزیابی ها</div><div class="v">{{ d.summary?.length ? (d.summary[0].entries | fa) : '۰' }}</div>
+    <small class="text-muted">تعداد تسک های امتیازدار</small></div>
     <div class="i" style="background:#e8f0fb;color:#1e4e8c"><i class="bi bi-list-check"></i></div></div></div>
 </div>
 
