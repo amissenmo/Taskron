@@ -644,6 +644,13 @@ func (s *Server) counters(w http.ResponseWriter, r *http.Request, u *User) error
 	if err != nil {
 		return err
 	}
+	var chatUnread int64
+	if s.ensureChatTables(r.Context()) == nil {
+		_ = dbQueryRow(r.Context(), s.DB, `SELECT
+			(SELECT count(*) FROM chat_messages m WHERE m.group_id IS NULL AND m.recipient_id=?/*$1*/ AND m.id > COALESCE((SELECT cr.last_read_id FROM chat_reads cr WHERE cr.user_id=?/*$1*/ AND cr.peer_id=m.sender_id AND cr.group_id=0), 0)) +
+			(SELECT count(*) FROM chat_messages m JOIN chat_group_members gm ON gm.group_id=m.group_id AND gm.user_id=?/*$1*/ WHERE m.group_id IS NOT NULL AND m.sender_id<>?/*$1*/ AND m.id > COALESCE((SELECT cr.last_read_id FROM chat_reads cr WHERE cr.user_id=?/*$1*/ AND cr.peer_id=0 AND cr.group_id=m.group_id), 0))`, u.ID).Scan(&chatUnread)
+	}
+	c["chat"] = chatUnread
 	writeJSON(w, 200, c)
 	return nil
 }

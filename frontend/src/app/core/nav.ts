@@ -5,7 +5,7 @@ export interface NavItem {
   link: string;
   perm?: string;
   query?: any;
-  count?: 'inbox' | 'mail' | 'notifications' | 'letters' | 'followups';
+  count?: 'inbox' | 'mail' | 'chat' | 'notifications' | 'letters' | 'followups';
 }
 export interface NavSection { title: string; items: NavItem[]; }
 
@@ -14,7 +14,7 @@ export const MENU: NavSection[] = [
     { label: 'داشبورد', icon: 'speedometer2', link: '/dashboard' },
     { label: 'کارتابل تسک‌های من', icon: 'inbox', link: '/tasks', query: { mine: 'inbox' }, count: 'inbox' },
     { label: 'پیام‌ها و ایمیل', icon: 'envelope', link: '/mail', perm: 'mail', count: 'mail' },
-    { label: 'مسنجر', icon: 'chat-dots', link: '/chat' },
+    { label: 'چت باکس', icon: 'chat-dots', link: '/chat', count: 'chat' },
     { label: 'اعلان‌ها', icon: 'bell', link: '/notifications', count: 'notifications' },
     { label: 'سطل زباله', icon: 'trash3', link: '/trash' },
   ] },

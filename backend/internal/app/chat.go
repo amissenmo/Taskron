@@ -35,6 +35,13 @@ func (s *Server) ensureChatTables(ctx context.Context) error {
 			INDEX idx_chat_dm (org_id, sender_id, recipient_id, created_at),
 			INDEX idx_chat_group (group_id, created_at)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+		`CREATE TABLE IF NOT EXISTS chat_reads (
+			user_id BIGINT NOT NULL,
+			peer_id BIGINT NOT NULL DEFAULT 0,
+			group_id BIGINT NOT NULL DEFAULT 0,
+			last_read_id BIGINT NOT NULL DEFAULT 0,
+			PRIMARY KEY (user_id, peer_id, group_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 	}
 	for _, st := range stmts {
 		if _, err := s.DB.ExecContext(ctx, st); err != nil {
@@ -52,12 +59,14 @@ func (s *Server) chatPeers(w http.ResponseWriter, r *http.Request, u *User) erro
 	var users []map[string]any
 	var err error
 	if u.Is(SA) {
-		users, err = s.list(ctx, `SELECT x.id, x.full_name AS name, x.username, x.role, COALESCE(un.name,'') AS unit, COALESCE(o.name,'') AS org
+		users, err = s.list(ctx, `SELECT x.id, x.full_name AS name, x.username, x.role, COALESCE(un.name,'') AS unit, COALESCE(NULLIF(o.name,''),'بدون سازمان') AS org,
+			(SELECT count(*) FROM chat_messages m WHERE m.group_id IS NULL AND m.sender_id=x.id AND m.recipient_id=?/*$1*/ AND m.id > COALESCE((SELECT cr.last_read_id FROM chat_reads cr WHERE cr.user_id=?/*$1*/ AND cr.peer_id=x.id AND cr.group_id=0), 0)) AS unread
 			FROM users x LEFT JOIN units un ON un.id=x.unit_id LEFT JOIN organizations o ON o.id=x.org_id
 			WHERE x.active=1 AND x.id<>?/*$1*/
 			ORDER BY o.name, x.full_name`, u.ID)
 	} else {
-		users, err = s.list(ctx, `SELECT x.id, x.full_name AS name, x.username, x.role, COALESCE(un.name,'') AS unit
+		users, err = s.list(ctx, `SELECT x.id, x.full_name AS name, x.username, x.role, COALESCE(un.name,'') AS unit,
+			(SELECT count(*) FROM chat_messages m WHERE m.group_id IS NULL AND m.sender_id=x.id AND m.recipient_id=?/*$2*/ AND m.id > COALESCE((SELECT cr.last_read_id FROM chat_reads cr WHERE cr.user_id=?/*$2*/ AND cr.peer_id=x.id AND cr.group_id=0), 0)) AS unread
 			FROM users x LEFT JOIN units un ON un.id=x.unit_id
 			WHERE x.org_id=?/*$1*/ AND x.active=1 AND x.id<>?/*$2*/
 			ORDER BY x.full_name`, u.OrgID, u.ID)
@@ -72,15 +81,18 @@ func (s *Server) chatPeers(w http.ResponseWriter, r *http.Request, u *User) erro
 	var groups []map[string]any
 	if u.Is(SA) {
 		groups, err = s.list(ctx, `SELECT g.id, g.name, g.created_by, g.created_at,
-			(SELECT count(*) FROM chat_group_members gm WHERE gm.group_id=g.id) AS member_count
-			FROM chat_groups g ORDER BY g.id DESC`)
+			(SELECT count(*) FROM chat_group_members gm WHERE gm.group_id=g.id) AS member_count,
+			(SELECT count(*) FROM chat_messages m WHERE m.group_id=g.id AND m.sender_id<>?/*$1*/ AND m.id > COALESCE((SELECT cr.last_read_id FROM chat_reads cr WHERE cr.user_id=?/*$1*/ AND cr.peer_id=0 AND cr.group_id=g.id), 0)) AS unread
+			FROM chat_groups g ORDER BY g.id DESC`, u.ID)
 	} else if u.Is(OM) {
 		groups, err = s.list(ctx, `SELECT g.id, g.name, g.created_by, g.created_at,
-			(SELECT count(*) FROM chat_group_members gm WHERE gm.group_id=g.id) AS member_count
-			FROM chat_groups g WHERE g.org_id=?/*$1*/ ORDER BY g.id DESC`, u.OrgID)
+			(SELECT count(*) FROM chat_group_members gm WHERE gm.group_id=g.id) AS member_count,
+			(SELECT count(*) FROM chat_messages m WHERE m.group_id=g.id AND m.sender_id<>?/*$2*/ AND m.id > COALESCE((SELECT cr.last_read_id FROM chat_reads cr WHERE cr.user_id=?/*$2*/ AND cr.peer_id=0 AND cr.group_id=g.id), 0)) AS unread
+			FROM chat_groups g WHERE g.org_id=?/*$1*/ ORDER BY g.id DESC`, u.OrgID, u.ID)
 	} else {
 		groups, err = s.list(ctx, `SELECT g.id, g.name, g.created_by, g.created_at,
-			(SELECT count(*) FROM chat_group_members gm WHERE gm.group_id=g.id) AS member_count
+			(SELECT count(*) FROM chat_group_members gm WHERE gm.group_id=g.id) AS member_count,
+			(SELECT count(*) FROM chat_messages m WHERE m.group_id=g.id AND m.sender_id<>?/*$2*/ AND m.id > COALESCE((SELECT cr.last_read_id FROM chat_reads cr WHERE cr.user_id=?/*$2*/ AND cr.peer_id=0 AND cr.group_id=g.id), 0)) AS unread
 			FROM chat_groups g
 			JOIN chat_group_members me ON me.group_id=g.id AND me.user_id=?/*$2*/
 			WHERE g.org_id=?/*$1*/ ORDER BY g.id DESC`, u.OrgID, u.ID)
@@ -93,6 +105,7 @@ func (s *Server) chatPeers(w http.ResponseWriter, r *http.Request, u *User) erro
 		"users":             users,
 		"groups":            groups,
 		"can_manage_groups": u.Is(SA, OM),
+		"is_super_admin":    u.Is(SA),
 		"org_id":            u.OrgID,
 	})
 	return nil
@@ -189,6 +202,18 @@ func (s *Server) chatMessages(w http.ResponseWriter, r *http.Request, u *User) e
 	}
 	if err != nil {
 		return err
+	}
+	if len(rows) > 0 {
+		lastID := toInt64(rows[len(rows)-1]["id"])
+		if lastID > 0 {
+			if kind == "group" {
+				gid := int64(qInt(r, "group_id", 0))
+				_, _ = dbExec(ctx, s.DB, `INSERT INTO chat_reads(user_id, peer_id, group_id, last_read_id) VALUES (?/*$1*/, 0, ?/*$2*/, ?/*$3*/) ON DUPLICATE KEY UPDATE last_read_id=GREATEST(last_read_id, VALUES(last_read_id))`, u.ID, gid, lastID)
+			} else {
+				peerID := int64(qInt(r, "peer_id", 0))
+				_, _ = dbExec(ctx, s.DB, `INSERT INTO chat_reads(user_id, peer_id, group_id, last_read_id) VALUES (?/*$1*/, ?/*$2*/, 0, ?/*$3*/) ON DUPLICATE KEY UPDATE last_read_id=GREATEST(last_read_id, VALUES(last_read_id))`, u.ID, peerID, lastID)
+			}
+		}
 	}
 	writeJSON(w, 200, H{"results": rows})
 	return nil

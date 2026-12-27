@@ -20,12 +20,11 @@ interface ChatTarget {
   template: `
 <div class="page-head mb-3">
   <div>
-    <h1><i class="bi bi-chat-dots ms-2 text-primary"></i>مسنجر سازمانی</h1>
-    <div class="sub">گفتگوی مستقیم و گروهی با کاربران هم‌سازمان (ایزوله در سطح سازمان)</div>
+    <h1 class="d-flex align-items-center gap-2 mb-0"><i class="bi bi-chat-dots text-primary"></i><span>چت باکس</span></h1>
   </div>
   @if (canManageGroups()) {
-    <button type="button" class="btn btn-primary btn-sm" (click)="showGroupModal.set(!showGroupModal())">
-      <i class="bi bi-people-fill ms-1"></i>{{ showGroupModal() ? 'بستن فرم گروه' : 'ایجاد گروه جدید' }}
+    <button type="button" class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1" (click)="showGroupModal.set(!showGroupModal())">
+      <i class="bi bi-people-fill"></i><span>{{ showGroupModal() ? 'بستن فرم گروه' : 'ایجاد گروه جدید' }}</span>
     </button>
   }
 </div>
@@ -43,7 +42,7 @@ interface ChatTarget {
           <label class="form-label small d-block">اعضای گروه (از کاربران سازمان)</label>
           <div class="d-flex flex-wrap gap-2">
             @for (u of users(); track u.id) {
-              <label class="badge fw-normal px-2 py-2 d-inline-flex align-items-center gap-1" style="cursor:pointer;background:var(--surface-2,#f1f5f9);color:var(--text,inherit);border:1px solid var(--border,#cbd5e1)">
+              <label class="badge fw-normal px-2 py-2 d-inline-flex align-items-center gap-1" style="cursor:pointer;background:var(--bg,var(--card));color:var(--text,inherit);border:1px solid var(--line,#cbd5e1)">
                 <input type="checkbox" class="form-check-input m-0" [checked]="selectedMembers().includes(u.id)" (change)="toggleMember(u.id)">
                 <span>{{ u.name }}</span>
               </label>
@@ -64,7 +63,7 @@ interface ChatTarget {
 <div class="card overflow-hidden" style="min-height:68vh">
   <div class="row g-0 flex-md-row-reverse" style="min-height:68vh">
     <!-- Conversation list on the LEFT side (Telegram Web style) -->
-    <div class="col-md-4 col-lg-3 d-flex flex-column" style="border-right:1px solid var(--line,#e2e8f0);background:var(--surface-2,rgba(15,42,74,.02))">
+    <div class="col-md-4 col-lg-3 d-flex flex-column" style="border-right:1px solid var(--line,#e2e8f0);background:var(--card,transparent)">
       <div class="p-2 border-bottom">
         <input class="form-control form-control-sm" [(ngModel)]="search" placeholder="جستجو در همکاران و گروه‌ها…">
       </div>
@@ -81,23 +80,66 @@ interface ChatTarget {
                 <b class="d-block small text-truncate">{{ g.name }}</b>
                 <small class="text-muted">{{ g.member_count | fa }} عضو</small>
               </span>
+              @if (g.unread > 0) {
+                <span class="badge rounded-pill bg-danger">{{ g.unread | fa }}</span>
+              }
             </button>
           }
         }
-        <div class="px-3 pt-2 pb-1 small fw-bold text-muted">کاربران سازمان</div>
-        @for (u of filteredUsers(); track u.id) {
-          <button type="button" class="w-100 text-end border-0 px-3 py-2 d-flex align-items-center gap-2"
-            [style.background]="active()?.type === 'dm' && active()?.id === u.id ? 'rgba(13,110,253,.14)' : 'transparent'"
-            style="color:inherit;cursor:pointer"
-            (click)="selectTarget({ type: 'dm', id: u.id, name: u.name, subtitle: u.role_label + (u.unit ? ' · ' + u.unit : '') })">
-            <span class="avatar" style="flex-shrink:0">{{ (u.name || '?').slice(0,1) }}</span>
-            <span class="flex-grow-1 text-truncate">
-              <b class="d-block small text-truncate">{{ u.name }}</b>
-              <small class="text-muted text-truncate d-block">{{ u.role_label }}@if (u.unit) { · {{ u.unit }}}</small>
-            </span>
-          </button>
-        } @empty {
-          <div class="p-3 small text-muted text-center">کاربری یافت نشد.</div>
+        <div class="px-3 pt-2 pb-1 small fw-bold text-muted">{{ isSuperAdmin() ? 'سازمان‌ها و کاربران' : 'کاربران سازمان' }}</div>
+        @if (isSuperAdmin() && !search.trim()) {
+          @for (grp of orgGroups(); track grp.org) {
+            <button type="button" class="w-100 text-end border-0 px-3 py-2 d-flex align-items-center gap-2"
+              style="background:transparent;color:var(--text,inherit);cursor:pointer;border-bottom:1px solid var(--line,rgba(148,163,184,.2)) !important"
+              (click)="toggleOrg(grp.org)">
+              <span class="avatar" style="background:rgba(37,99,235,.15);color:#2563eb;flex-shrink:0"><i class="bi bi-building"></i></span>
+              <span class="flex-grow-1 text-truncate">
+                <b class="d-block small text-truncate">{{ grp.org }}</b>
+                <small class="text-muted">{{ grp.users.length | fa }} کاربر</small>
+              </span>
+              @if (grp.unread > 0) {
+                <span class="badge rounded-pill bg-danger">{{ grp.unread | fa }}</span>
+              }
+              <i class="bi small text-muted" [class.bi-chevron-down]="expandedOrg() === grp.org" [class.bi-chevron-left]="expandedOrg() !== grp.org"></i>
+            </button>
+            @if (expandedOrg() === grp.org) {
+              @for (u of grp.users; track u.id) {
+                <button type="button" class="w-100 text-end border-0 pe-4 ps-3 py-2 d-flex align-items-center gap-2"
+                  [style.background]="active()?.type === 'dm' && active()?.id === u.id ? 'rgba(13,110,253,.14)' : 'transparent'"
+                  style="color:var(--text,inherit);cursor:pointer"
+                  (click)="selectTarget({ type: 'dm', id: u.id, name: u.name, subtitle: grp.org + ' · ' + u.role_label + (u.unit ? ' · ' + u.unit : '') })">
+                  <span class="avatar" style="width:28px;height:28px;font-size:12px;flex-shrink:0">{{ (u.name || '?').slice(0,1) }}</span>
+                  <span class="flex-grow-1 text-truncate">
+                    <b class="d-block small text-truncate">{{ u.name }}</b>
+                    <small class="text-muted text-truncate d-block">{{ u.role_label }}@if (u.unit) { · {{ u.unit }}}</small>
+                  </span>
+                  @if (u.unread > 0) {
+                    <span class="badge rounded-pill bg-danger">{{ u.unread | fa }}</span>
+                  }
+                </button>
+              }
+            }
+          } @empty {
+            <div class="p-3 small text-muted text-center">سازمانی یافت نشد.</div>
+          }
+        } @else {
+          @for (u of filteredUsers(); track u.id) {
+            <button type="button" class="w-100 text-end border-0 px-3 py-2 d-flex align-items-center gap-2"
+              [style.background]="active()?.type === 'dm' && active()?.id === u.id ? 'rgba(13,110,253,.14)' : 'transparent'"
+              style="color:var(--text,inherit);cursor:pointer"
+              (click)="selectTarget({ type: 'dm', id: u.id, name: u.name, subtitle: (u.org ? u.org + ' · ' : '') + u.role_label + (u.unit ? ' · ' + u.unit : '') })">
+              <span class="avatar" style="flex-shrink:0">{{ (u.name || '?').slice(0,1) }}</span>
+              <span class="flex-grow-1 text-truncate">
+                <b class="d-block small text-truncate">{{ u.name }}</b>
+                <small class="text-muted text-truncate d-block">@if (isSuperAdmin() && u.org) { {{ u.org }} · }{{ u.role_label }}@if (u.unit) { · {{ u.unit }}}</small>
+              </span>
+              @if (u.unread > 0) {
+                <span class="badge rounded-pill bg-danger">{{ u.unread | fa }}</span>
+              }
+            </button>
+          } @empty {
+            <div class="p-3 small text-muted text-center">کاربری یافت نشد.</div>
+          }
         }
       </div>
     </div>
@@ -118,7 +160,7 @@ interface ChatTarget {
           @for (m of messages(); track m.id) {
             <div class="d-flex flex-column" [class.align-items-start]="m.sender_id === meId" [class.align-items-end]="m.sender_id !== meId">
               <div class="px-3 py-2 rounded-3 small" style="max-width:78%;word-break:break-word;white-space:pre-wrap"
-                [style.background]="m.sender_id === meId ? 'var(--primary,#2563eb)' : 'var(--surface-2,#f1f5f9)'"
+                [style.background]="m.sender_id === meId ? 'var(--primary,#2563eb)' : 'var(--bg,rgba(148,163,184,.16))'"
                 [style.color]="m.sender_id === meId ? '#fff' : 'var(--text,inherit)'">
                 @if (cur.type === 'group' && m.sender_id !== meId) {
                   <b class="d-block mb-1" style="font-size:11px;opacity:.85">{{ m.sender_name }}</b>
@@ -136,8 +178,8 @@ interface ChatTarget {
         </div>
         <form class="p-2 border-top d-flex gap-2" (ngSubmit)="send()">
           <input class="form-control form-control-sm" [(ngModel)]="draft" name="draft" placeholder="پیام خود را بنویسید…" autocomplete="off">
-          <button class="btn btn-primary btn-sm px-3" type="submit" [disabled]="sending() || !draft.trim()">
-            <i class="bi bi-send ms-1"></i>ارسال
+          <button class="btn btn-primary btn-sm px-3 d-inline-flex align-items-center gap-1" type="submit" [disabled]="sending() || !draft.trim()">
+            <i class="bi bi-send"></i><span>ارسال</span>
           </button>
         </form>
       } @else {
@@ -159,6 +201,8 @@ export class Chat implements OnInit {
   users = signal<any[]>([]);
   groups = signal<any[]>([]);
   canManageGroups = signal(false);
+  isSuperAdmin = signal(false);
+  expandedOrg = signal<string | null>(null);
   active = signal<ChatTarget | null>(null);
   messages = signal<any[]>([]);
   showGroupModal = signal(false);
@@ -179,9 +223,27 @@ export class Chat implements OnInit {
     this.loadPeers(false);
   }
 
+  orgGroups() {
+    const map = new Map<string, any[]>();
+    for (const u of this.users()) {
+      const org = u.org || 'بدون سازمان';
+      if (!map.has(org)) map.set(org, []);
+      map.get(org)!.push(u);
+    }
+    return Array.from(map.entries()).map(([org, users]) => ({
+      org,
+      users,
+      unread: users.reduce((sum, x) => sum + (+x.unread || 0), 0),
+    }));
+  }
+
+  toggleOrg(org: string) {
+    this.expandedOrg.set(this.expandedOrg() === org ? null : org);
+  }
+
   filteredUsers() {
     const q = this.search.trim().toLowerCase();
-    return this.users().filter(u => !q || `${u.name} ${u.role_label} ${u.unit}`.toLowerCase().includes(q));
+    return this.users().filter(u => !q || `${u.name} ${u.role_label} ${u.unit} ${u.org || ''}`.toLowerCase().includes(q));
   }
 
   filteredGroups() {
@@ -195,6 +257,7 @@ export class Chat implements OnInit {
         this.users.set(r.users || []);
         this.groups.set(r.groups || []);
         this.canManageGroups.set(!!r.can_manage_groups);
+        this.isSuperAdmin.set(!!r.is_super_admin);
       },
       error: e => { if (!silent) this.toast.error(e); },
     });
@@ -210,7 +273,10 @@ export class Chat implements OnInit {
     if (!cur) return;
     const params = cur.type === 'group' ? { type: 'group', group_id: cur.id } : { type: 'dm', peer_id: cur.id };
     this.api.get('chat/messages', params).subscribe({
-      next: (r: any) => this.messages.set(r.results || []),
+      next: (r: any) => {
+        this.messages.set(r.results || []);
+        this.loadPeers(true);
+      },
       error: e => { if (!silent) this.toast.error(e); },
     });
   }

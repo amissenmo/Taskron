@@ -627,10 +627,10 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, u *User) err
 	}
 	link := "/tasks/" + key
 	if h, ok := holder.(int64); ok && h != u.ID {
-		s.notify(ctx, h, fmt.Sprintf("تسک %s به شما ارجاع شد: %s", key, in.Title), link)
+		s.notify(ctx, h, fmt.Sprintf("«%s» تسک %s (%s) را به شما ارجاع داد", u.FullName, key, truncate(in.Title, 50)), link)
 	}
 	if parent != nil && parent.AssigneeID != nil && *parent.AssigneeID != u.ID {
-		s.notify(ctx, *parent.AssigneeID, fmt.Sprintf("زیرتسک جدید برای %s: %s", parent.Key, in.Title), link)
+		s.notify(ctx, *parent.AssigneeID, fmt.Sprintf("«%s» زیرتسک جدید %s (%s) را برای تسک %s ثبت کرد", u.FullName, key, truncate(in.Title, 50), parent.Key), link)
 	}
 	s.audit(r, u, "task", "ایجاد تسک", "task", key, in.Title)
 	writeJSON(w, 201, H{"id": id, "key": key})
@@ -836,7 +836,7 @@ func (s *Server) taskUpdate(w http.ResponseWriter, r *http.Request, u *User) err
 	}
 	s.notifyTaskEdit(r, u, before, after)
 	if na := toInt64(after["assignee_id"]); na != 0 && na != toInt64(before["assignee_id"]) {
-		s.notify(ctx, na, fmt.Sprintf("تسک %s به شما محول شد: %s", t.Key, fmt.Sprint(after["title"])), "/tasks/"+t.Key)
+		s.notify(ctx, na, fmt.Sprintf("«%s» تسک %s (%s) را به شما محول کرد", u.FullName, t.Key, truncate(fmt.Sprint(after["title"]), 50)), "/tasks/"+t.Key)
 	}
 	for i := range afterSubs {
 		s.reindexTask(ctx, toInt64(afterSubs[i]["id"]))
@@ -1301,7 +1301,7 @@ func (s *Server) taskRefer(w http.ResponseWriter, r *http.Request, u *User) erro
 		return err
 	}
 	if h, ok := holder.(int64); ok {
-		s.notify(ctx, h, fmt.Sprintf("%s تسک %s را به شما ارجاع داد: %s", u.FullName, t.Key, t.Title), "/tasks/"+t.Key)
+		s.notify(ctx, h, fmt.Sprintf("«%s» تسک %s (%s) را به شما ارجاع داد", u.FullName, t.Key, truncate(t.Title, 50)), "/tasks/"+t.Key)
 	}
 	s.audit(r, u, "task", "ارجاع تسک", "task", t.Key, in.Note)
 	writeJSON(w, 200, H{"ok": true})
@@ -1336,7 +1336,7 @@ func (s *Server) taskComment(w http.ResponseWriter, r *http.Request, u *User) er
 		if strings.HasPrefix(word, "@") {
 			var mid int64
 			if dbQueryRow(ctx, s.DB, `SELECT id FROM users WHERE username=?/*$1*/ AND active`, strings.Trim(word[1:], ".,،:;")).Scan(&mid) == nil && !notified[mid] {
-				s.notify(ctx, mid, fmt.Sprintf("%s در %s به شما اشاره کرد", u.FullName, t.Key), "/tasks/"+t.Key)
+				s.notify(ctx, mid, fmt.Sprintf("«%s» در تسک %s (%s) به شما اشاره کرد", u.FullName, t.Key, truncate(t.Title, 50)), "/tasks/"+t.Key)
 				notified[mid] = true
 			}
 		}
