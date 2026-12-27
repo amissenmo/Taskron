@@ -274,3 +274,31 @@ func (s *Server) chatSend(w http.ResponseWriter, r *http.Request, u *User) error
 	writeJSON(w, 201, H{"id": id, "sender_id": u.ID, "sender_name": u.FullName, "body": body})
 	return nil
 }
+
+func (s *Server) chatDeleteGroup(w http.ResponseWriter, r *http.Request, u *User) error {
+	ctx := r.Context()
+	if err := s.ensureChatTables(ctx); err != nil {
+		return err
+	}
+	gid, err := pathID(r, "id")
+	if err != nil || gid <= 0 {
+		return FieldErr(map[string]string{"id": "شناسه گروه نامعتبر است."})
+	}
+	var allowed int64
+	if u.Is(SA) {
+		_ = dbQueryRow(ctx, s.DB, `SELECT count(*) FROM chat_groups WHERE id=?/*$1*/`, gid).Scan(&allowed)
+	} else {
+		_ = dbQueryRow(ctx, s.DB, `SELECT count(*) FROM chat_groups WHERE id=?/*$1*/ AND org_id=?/*$2*/`, gid, u.OrgID).Scan(&allowed)
+	}
+	if allowed == 0 {
+		return ErrForbidden
+	}
+	_, _ = dbExec(ctx, s.DB, `DELETE FROM chat_messages WHERE group_id=?/*$1*/`, gid)
+	_, _ = dbExec(ctx, s.DB, `DELETE FROM chat_reads WHERE group_id=?/*$1*/`, gid)
+	_, _ = dbExec(ctx, s.DB, `DELETE FROM chat_group_members WHERE group_id=?/*$1*/`, gid)
+	if _, err := dbExec(ctx, s.DB, `DELETE FROM chat_groups WHERE id=?/*$1*/`, gid); err != nil {
+		return err
+	}
+	writeJSON(w, 200, H{"ok": true, "id": gid})
+	return nil
+}

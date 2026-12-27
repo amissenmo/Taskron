@@ -613,6 +613,30 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request, u *User) 
 	if err != nil {
 		return err
 	}
+	if rows, ok := res["results"].([]map[string]any); ok {
+		cache := map[string]string{}
+		for _, m := range rows {
+			txt := fmt.Sprint(m["text"])
+			link := fmt.Sprint(m["link"])
+			if strings.HasPrefix(link, "/tasks/") && !strings.HasPrefix(txt, "«") {
+				key := strings.TrimPrefix(link, "/tasks/")
+				extra, seen := cache[key]
+				if !seen {
+					var title, who string
+					if dbQueryRow(r.Context(), s.DB, `SELECT t.title, COALESCE(a.full_name, h.full_name, '') FROM tasks t LEFT JOIN users a ON a.id=t.assignee_id LEFT JOIN users h ON h.id=t.current_holder_id WHERE t.key=?/*$1*/`, key).Scan(&title, &who) == nil && title != "" {
+						extra = " — " + truncate(title, 50)
+						if who != "" {
+							extra += " (" + who + ")"
+						}
+					}
+					cache[key] = extra
+				}
+				if extra != "" {
+					m["text"] = txt + extra
+				}
+			}
+		}
+	}
 	var unread int
 	dbQueryRow(r.Context(), s.DB, `SELECT count(*) FROM notifications n WHERE n.user_id=?/*$1*/ AND n.read_at IS NULL
 		AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='notification' AND d.message_id=n.id) `+liveCond, u.ID, sa).Scan(&unread)

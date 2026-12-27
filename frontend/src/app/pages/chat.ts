@@ -155,6 +155,12 @@ interface ChatTarget {
             <b class="d-block small">{{ cur.name }}</b>
             <small class="text-muted">{{ cur.subtitle }}</small>
           </div>
+          @if (cur.type === 'group' && canManageGroups()) {
+            <button type="button" class="btn btn-sm btn-outline-danger me-auto d-inline-flex align-items-center gap-1"
+              title="حذف گروه" (click)="deleteGroup(cur.id, cur.name)">
+              <i class="bi bi-trash3"></i><span class="d-none d-sm-inline">حذف گروه</span>
+            </button>
+          }
         </div>
         <div class="flex-grow-1 overflow-auto p-3 d-flex flex-column gap-2" style="max-height:54vh">
           @for (m of messages(); track m.id) {
@@ -318,6 +324,19 @@ export class Chat implements OnInit {
         this.loadPeers(true);
       },
       error: e => { this.busyGroup.set(false); this.toast.error(e); },
+    });
+  }
+
+  deleteGroup(id: number, name: string) {
+    if (!confirm(`آیا از حذف گروه «${name}» و تمام پیام‌های آن مطمئن هستید؟`)) return;
+    this.api.delete(`chat/groups/${id}`).subscribe({
+      next: () => {
+        this.active.set(null);
+        this.messages.set([]);
+        this.toast.ok('گروه حذف شد.');
+        this.loadPeers(true);
+      },
+      error: e => this.toast.error(e),
     });
   }
 }
