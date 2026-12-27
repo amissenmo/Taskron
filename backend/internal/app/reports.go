@@ -613,12 +613,12 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request, u *User) 
 	if err != nil {
 		return err
 	}
-	if rows, ok := res["results"].([]map[string]any); ok {
+	if rows, ok := res["results"].([]map[string]any); ok && u.IsManager() {
 		cache := map[string]string{}
 		for _, m := range rows {
 			txt := fmt.Sprint(m["text"])
 			link := fmt.Sprint(m["link"])
-			if strings.HasPrefix(link, "/tasks/") && !strings.HasPrefix(txt, "«") {
+			if strings.HasPrefix(link, "/tasks/") && !strings.HasPrefix(txt, "«") && !strings.Contains(txt, "به شما ارجاع شد:") {
 				key := strings.TrimPrefix(link, "/tasks/")
 				extra, seen := cache[key]
 				if !seen {

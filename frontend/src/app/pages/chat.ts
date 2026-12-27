@@ -252,6 +252,7 @@ interface ChatTarget {
       </div>
       <div class="card-body p-3">
         @if (canManageGroups()) {
+          <input class="form-control form-control-sm mb-2" [(ngModel)]="memberSearch" placeholder="جستجو در نام یا نقش کاربر…">
           <div class="d-flex gap-2 mb-3">
             <select class="form-select form-select-sm" [(ngModel)]="addMemberId">
               <option [ngValue]="0">انتخاب کاربر برای افزودن…</option>
@@ -259,7 +260,7 @@ interface ChatTarget {
                 <option [ngValue]="u.id">{{ u.name }} ({{ u.role_label }})</option>
               }
             </select>
-            <button type="button" class="btn btn-sm btn-primary px-3" [disabled]="!addMemberId" (click)="addMemberToGroup(cur.id)">افزودن</button>
+            <button type="button" class="btn btn-sm btn-primary px-3 text-nowrap flex-shrink-0" [disabled]="!addMemberId" (click)="addMemberToGroup(cur.id)">افزودن</button>
           </div>
         }
         <div class="d-flex flex-column gap-2 overflow-auto" style="max-height:50vh">
@@ -306,6 +307,7 @@ export class Chat implements OnInit {
   showMembersModal = signal(false);
   groupMembers = signal<any[]>([]);
   addMemberId = 0;
+  memberSearch = '';
   editingMsgId = signal<number | null>(null);
   editingBody = '';
   selectedMembers = signal<number[]>([]);
@@ -442,6 +444,7 @@ export class Chat implements OnInit {
 
   openGroupMembers(id: number) {
     this.addMemberId = 0;
+    this.memberSearch = '';
     this.showMembersModal.set(true);
     this.api.get(`chat/groups/${id}/members`).subscribe({
       next: (r: any) => this.groupMembers.set(r.results || []),
@@ -451,7 +454,8 @@ export class Chat implements OnInit {
 
   availableToAdd() {
     const ids = new Set(this.groupMembers().map(m => m.id));
-    return this.users().filter(u => !ids.has(u.id));
+    const q = this.memberSearch.trim().toLowerCase();
+    return this.users().filter(u => !ids.has(u.id) && (!q || `${u.name} ${u.role_label} ${u.unit || ''}`.toLowerCase().includes(q)));
   }
 
   addMemberToGroup(groupId: number) {
