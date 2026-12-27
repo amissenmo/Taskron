@@ -112,7 +112,9 @@ export class Projects implements OnInit {
   <a class="btn btn-light btn-sm" routerLink="/tasks" [queryParams]="{project: d.project.id}">نمای فهرستی</a></div></div>
 <div class="filter-box row g-2 align-items-end">
   <div class="col-md-4"><label>جستجو در برد</label><input class="form-control form-control-sm" [(ngModel)]="f.q" (ngModelChange)="load()" (keyup.enter)="load()"></div>
-  <div class="col-md-3"><label>مسئول</label><select class="form-select form-select-sm" [(ngModel)]="f.assignee" (change)="load()"><option value="">همه</option>@for (m of d.members; track m.id) {<option [value]="m.id">{{ m.name }}</option>}</select></div>
+  @if (auth.user()?.role === 'super_admin') {
+    <div class="col-md-3"><label>مسئول</label><select class="form-select form-select-sm" [(ngModel)]="f.assignee" (change)="load()"><option value="">همه</option>@for (m of d.members; track m.id) {<option [value]="m.id">{{ m.name }}</option>}</select></div>
+  }
   <div class="col-md-3"><label>اولویت</label><select class="form-select form-select-sm" [(ngModel)]="f.priority" (change)="load()"><option value="">همه</option>@for (p of meta.list('priorities'); track p.value) {<option [value]="p.value">{{ p.label }}</option>}</select></div>
 </div>
 @if (!d.can_manage) {<div class="alert alert-light border small py-2"><i class="bi bi-info-circle ms-1"></i> فقط کارت‌های خودتان را در مسیرهای مجاز جابه‌جا می‌کنید؛ بستن تسک با مدیر است.</div>}
