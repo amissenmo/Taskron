@@ -40,6 +40,7 @@ func (s *Server) pointsList(w http.ResponseWriter, r *http.Request, u *User) err
 	sel := `p.id, p.points, p.note, p.created_at, p.task_key, t.title AS task_title,
 		x.full_name AS user, x.role, ab.full_name AS awarded_by`
 	base := `FROM staff_points p JOIN users x ON x.id=p.user_id JOIN tasks t ON t.id=p.task_id AND t.status='done'
+		AND (t.due_date IS NULL OR t.completed_at IS NULL OR DATE(t.completed_at) <= t.due_date)
 		LEFT JOIN users ab ON ab.id=p.awarded_by WHERE ` + wh.SQL()
 	res, err := s.page(r, sel, base, "p.created_at DESC", wh.Args, 20)
 	if err != nil {
@@ -56,7 +57,7 @@ func (s *Server) pointsList(w http.ResponseWriter, r *http.Request, u *User) err
 			COALESCE(sum(p.points),0) AS points, count(p.id) AS entries,
 			(SELECT count(*) FROM staff_rewards r WHERE r.user_id=x.id) AS rewards
 			FROM users x LEFT JOIN units un ON un.id=x.unit_id LEFT JOIN organizations o ON o.id=x.org_id
-			LEFT JOIN staff_points p ON p.user_id=x.id AND EXISTS (SELECT 1 FROM tasks t WHERE t.id=p.task_id AND t.status='done')
+			LEFT JOIN staff_points p ON p.user_id=x.id AND EXISTS (SELECT 1 FROM tasks t WHERE t.id=p.task_id AND t.status='done' AND (t.due_date IS NULL OR t.completed_at IS NULL OR DATE(t.completed_at) <= t.due_date))
 			WHERE x.active AND x.role IN ('developer','support','supervisor','project_manager') AND (?/*$1*/=0 OR x.org_id=?/*$1*/)
 			GROUP BY x.id, un.name, o.name ORDER BY points DESC, x.full_name`, orgID)
 	} else {
@@ -64,7 +65,7 @@ func (s *Server) pointsList(w http.ResponseWriter, r *http.Request, u *User) err
 			COALESCE(sum(p.points),0) AS points, count(p.id) AS entries,
 			(SELECT count(*) FROM staff_rewards r WHERE r.user_id=x.id) AS rewards
 			FROM users x LEFT JOIN units un ON un.id=x.unit_id LEFT JOIN organizations o ON o.id=x.org_id
-			LEFT JOIN staff_points p ON p.user_id=x.id AND EXISTS (SELECT 1 FROM tasks t WHERE t.id=p.task_id AND t.status='done')
+			LEFT JOIN staff_points p ON p.user_id=x.id AND EXISTS (SELECT 1 FROM tasks t WHERE t.id=p.task_id AND t.status='done' AND (t.due_date IS NULL OR t.completed_at IS NULL OR DATE(t.completed_at) <= t.due_date))
 			WHERE x.id=?/*$1*/ GROUP BY x.id, un.name, o.name`, u.ID)
 	}
 	for _, m := range summary {
@@ -83,7 +84,7 @@ func (s *Server) pointsList(w http.ResponseWriter, r *http.Request, u *User) err
 			WHERE r.user_id=?/*$1*/ ORDER BY r.created_at DESC LIMIT 60`, u.ID)
 	}
 	var myTotal int64
-	dbQueryRow(ctx, s.DB, `SELECT COALESCE(sum(p.points),0) FROM staff_points p JOIN tasks t ON t.id=p.task_id WHERE p.user_id=?/*$1*/ AND t.status='done'`, u.ID).Scan(&myTotal)
+	dbQueryRow(ctx, s.DB, `SELECT COALESCE(sum(p.points),0) FROM staff_points p JOIN tasks t ON t.id=p.task_id WHERE p.user_id=?/*$1*/ AND t.status='done' AND (t.due_date IS NULL OR t.completed_at IS NULL OR DATE(t.completed_at) <= t.due_date)`, u.ID).Scan(&myTotal)
 
 	res["can_award"] = can
 	res["can_report"] = can // managers including supervisors see everyone's performance
@@ -101,10 +102,18 @@ func (s *Server) pointsList(w http.ResponseWriter, r *http.Request, u *User) err
 func (s *Server) awardTaskRating(ctx context.Context, r *http.Request, t *taskRow, completerID int64) error {
 	var rating, orgID int
 	var creatorID *int64
-	if err := dbQueryRow(ctx, s.DB, `SELECT rating, org_id, creator_id FROM tasks WHERE id=?/*$1*/`, t.ID).Scan(&rating, &orgID, &creatorID); err != nil {
+	var overdue bool
+	if err := dbQueryRow(ctx, s.DB, `SELECT t.rating, t.org_id, t.creator_id,
+		(COALESCE(t.due_date, pt.due_date) IS NOT NULL AND COALESCE(t.due_date, pt.due_date) < CURRENT_DATE) AS overdue
+		FROM tasks t LEFT JOIN tasks pt ON pt.id=t.parent_id WHERE t.id=?/*$1*/`, t.ID).Scan(&rating, &orgID, &creatorID, &overdue); err != nil {
 		return err
 	}
 	if rating < 1 || rating > 5 || completerID == 0 {
+		return nil
+	}
+	if overdue {
+		s.notify(ctx, completerID, fmt.Sprintf("تسک %s پس از پایان ددلاین تکمیل شد و امتیازی برای آن ثبت نشد.", t.Key), "/tasks/"+t.Key)
+		s.audit(r, nil, "task", "عدم امتیازدهی (تأخیر ددلاین)", "task", t.Key, "ددلاین گذشته است")
 		return nil
 	}
 	// The flag makes this idempotent even if the task is reopened and closed again.

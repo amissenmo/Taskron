@@ -107,7 +107,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, u *User) erro
 			COALESCE(sum(CASE WHEN p.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) THEN p.points ELSE 0 END),0),
 			COALESCE(sum(CASE WHEN p.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN p.points ELSE 0 END),0)
 			FROM staff_points p JOIN tasks t ON t.id=p.task_id
-			WHERE p.user_id=?/*$1*/ AND t.status='done'`, u.ID).Scan(&total, &month, &week)
+			WHERE p.user_id=?/*$1*/ AND t.status='done' AND (t.due_date IS NULL OR t.completed_at IS NULL OR DATE(t.completed_at) <= t.due_date)`, u.ID).Scan(&total, &month, &week)
 		out["my_points"] = H{"total": total, "month": month, "week": week}
 		out["my_rewards"], _ = s.list(ctx, `SELECT id, title, amount, note, created_at FROM staff_rewards WHERE user_id=?/*$1*/ ORDER BY created_at DESC LIMIT 5`, u.ID)
 	}

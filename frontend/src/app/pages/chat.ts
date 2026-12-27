@@ -1,0 +1,257 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { ApiService } from '../core/api.service';
+import { AuthService } from '../core/auth.service';
+import { AutoRefreshService } from '../core/auto-refresh.service';
+import { ToastService } from '../core/toast.service';
+import { FaPipe } from '../shared/pipes';
+
+interface ChatTarget {
+  type: 'dm' | 'group';
+  id: number;
+  name: string;
+  subtitle: string;
+}
+
+@Component({
+  selector: 'app-chat',
+  imports: [FormsModule, FaPipe],
+  template: `
+<div class="page-head mb-3">
+  <div>
+    <h1><i class="bi bi-chat-dots ms-2 text-primary"></i>مسنجر سازمانی</h1>
+    <div class="sub">گفتگوی مستقیم و گروهی با کاربران هم‌سازمان (ایزوله در سطح سازمان)</div>
+  </div>
+  @if (canManageGroups()) {
+    <button type="button" class="btn btn-primary btn-sm" (click)="showGroupModal.set(!showGroupModal())">
+      <i class="bi bi-people-fill ms-1"></i>{{ showGroupModal() ? 'بستن فرم گروه' : 'ایجاد گروه جدید' }}
+    </button>
+  }
+</div>
+
+@if (showGroupModal() && canManageGroups()) {
+  <div class="card mb-3">
+    <div class="card-header">ایجاد گروه چت جدید</div>
+    <div class="card-body">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-5">
+          <label class="form-label small">نام گروه</label>
+          <input class="form-control form-control-sm" [(ngModel)]="groupName" placeholder="مثلاً: تیم فنی یا پشتیبانی">
+        </div>
+        <div class="col-md-7">
+          <label class="form-label small d-block">اعضای گروه (از کاربران سازمان)</label>
+          <div class="d-flex flex-wrap gap-2">
+            @for (u of users(); track u.id) {
+              <label class="badge fw-normal px-2 py-2 d-inline-flex align-items-center gap-1" style="cursor:pointer;background:var(--surface-2,#f1f5f9);color:var(--text,inherit);border:1px solid var(--border,#cbd5e1)">
+                <input type="checkbox" class="form-check-input m-0" [checked]="selectedMembers().includes(u.id)" (change)="toggleMember(u.id)">
+                <span>{{ u.name }}</span>
+              </label>
+            } @empty {
+              <span class="small text-muted">کاربر دیگری در این سازمان ثبت نشده است.</span>
+            }
+          </div>
+        </div>
+      </div>
+      <div class="mt-3 d-flex gap-2">
+        <button type="button" class="btn btn-sm btn-primary" [disabled]="busyGroup() || !groupName.trim()" (click)="createGroup()">ساخت گروه</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="showGroupModal.set(false)">انصراف</button>
+      </div>
+    </div>
+  </div>
+}
+
+<div class="card overflow-hidden" style="min-height:68vh">
+  <div class="row g-0 flex-md-row-reverse" style="min-height:68vh">
+    <!-- Conversation list on the LEFT side (Telegram Web style) -->
+    <div class="col-md-4 col-lg-3 d-flex flex-column" style="border-right:1px solid var(--line,#e2e8f0);background:var(--surface-2,rgba(15,42,74,.02))">
+      <div class="p-2 border-bottom">
+        <input class="form-control form-control-sm" [(ngModel)]="search" placeholder="جستجو در همکاران و گروه‌ها…">
+      </div>
+      <div class="flex-grow-1 overflow-auto" style="max-height:62vh">
+        @if (filteredGroups().length) {
+          <div class="px-3 pt-2 pb-1 small fw-bold text-muted">گروه‌ها</div>
+          @for (g of filteredGroups(); track g.id) {
+            <button type="button" class="w-100 text-end border-0 px-3 py-2 d-flex align-items-center gap-2"
+              [style.background]="active()?.type === 'group' && active()?.id === g.id ? 'rgba(13,110,253,.14)' : 'transparent'"
+              style="color:inherit;cursor:pointer"
+              (click)="selectTarget({ type: 'group', id: g.id, name: g.name, subtitle: (g.member_count || 1) + ' عضو' })">
+              <span class="avatar" style="background:#dbeafe;color:#1d4ed8;flex-shrink:0"><i class="bi bi-people"></i></span>
+              <span class="flex-grow-1 text-truncate">
+                <b class="d-block small text-truncate">{{ g.name }}</b>
+                <small class="text-muted">{{ g.member_count | fa }} عضو</small>
+              </span>
+            </button>
+          }
+        }
+        <div class="px-3 pt-2 pb-1 small fw-bold text-muted">کاربران سازمان</div>
+        @for (u of filteredUsers(); track u.id) {
+          <button type="button" class="w-100 text-end border-0 px-3 py-2 d-flex align-items-center gap-2"
+            [style.background]="active()?.type === 'dm' && active()?.id === u.id ? 'rgba(13,110,253,.14)' : 'transparent'"
+            style="color:inherit;cursor:pointer"
+            (click)="selectTarget({ type: 'dm', id: u.id, name: u.name, subtitle: u.role_label + (u.unit ? ' · ' + u.unit : '') })">
+            <span class="avatar" style="flex-shrink:0">{{ (u.name || '?').slice(0,1) }}</span>
+            <span class="flex-grow-1 text-truncate">
+              <b class="d-block small text-truncate">{{ u.name }}</b>
+              <small class="text-muted text-truncate d-block">{{ u.role_label }}@if (u.unit) { · {{ u.unit }}}</small>
+            </span>
+          </button>
+        } @empty {
+          <div class="p-3 small text-muted text-center">کاربری یافت نشد.</div>
+        }
+      </div>
+    </div>
+
+    <!-- Active chat thread -->
+    <div class="col-md-8 col-lg-9 d-flex flex-column">
+      @if (active(); as cur) {
+        <div class="px-3 py-2 border-bottom d-flex align-items-center gap-2" style="min-height:56px">
+          <span class="avatar" style="width:34px;height:34px">
+            @if (cur.type === 'group') {<i class="bi bi-people"></i>} @else {{{ cur.name.slice(0,1) }}}
+          </span>
+          <div>
+            <b class="d-block small">{{ cur.name }}</b>
+            <small class="text-muted">{{ cur.subtitle }}</small>
+          </div>
+        </div>
+        <div class="flex-grow-1 overflow-auto p-3 d-flex flex-column gap-2" style="max-height:54vh">
+          @for (m of messages(); track m.id) {
+            <div class="d-flex flex-column" [class.align-items-start]="m.sender_id === meId" [class.align-items-end]="m.sender_id !== meId">
+              <div class="px-3 py-2 rounded-3 small" style="max-width:78%;word-break:break-word;white-space:pre-wrap"
+                [style.background]="m.sender_id === meId ? 'var(--primary,#2563eb)' : 'var(--surface-2,#f1f5f9)'"
+                [style.color]="m.sender_id === meId ? '#fff' : 'var(--text,inherit)'">
+                @if (cur.type === 'group' && m.sender_id !== meId) {
+                  <b class="d-block mb-1" style="font-size:11px;opacity:.85">{{ m.sender_name }}</b>
+                }
+                <div>{{ m.body }}</div>
+              </div>
+              <small class="text-muted mt-1" style="font-size:10px">{{ m.created_at | fa }}</small>
+            </div>
+          } @empty {
+            <div class="m-auto text-center text-muted small">
+              <i class="bi bi-chat-square-text fs-2 d-block mb-2 opacity-50"></i>
+              هنوز پیامی ردوبدل نشده است. اولین پیام را ارسال کنید!
+            </div>
+          }
+        </div>
+        <form class="p-2 border-top d-flex gap-2" (ngSubmit)="send()">
+          <input class="form-control form-control-sm" [(ngModel)]="draft" name="draft" placeholder="پیام خود را بنویسید…" autocomplete="off">
+          <button class="btn btn-primary btn-sm px-3" type="submit" [disabled]="sending() || !draft.trim()">
+            <i class="bi bi-send ms-1"></i>ارسال
+          </button>
+        </form>
+      } @else {
+        <div class="m-auto text-center text-muted p-4">
+          <i class="bi bi-chat-dots fs-1 d-block mb-2 opacity-50"></i>
+          <div>یک همکار یا گروه را از فهرست سمت چپ انتخاب کنید.</div>
+        </div>
+      }
+    </div>
+  </div>
+</div>`,
+})
+export class Chat implements OnInit {
+  private api = inject(ApiService);
+  private auth = inject(AuthService);
+  private toast = inject(ToastService);
+
+  meId = this.auth.user()?.id || 0;
+  users = signal<any[]>([]);
+  groups = signal<any[]>([]);
+  canManageGroups = signal(false);
+  active = signal<ChatTarget | null>(null);
+  messages = signal<any[]>([]);
+  showGroupModal = signal(false);
+  selectedMembers = signal<number[]>([]);
+  busyGroup = signal(false);
+  sending = signal(false);
+
+  search = '';
+  draft = '';
+  groupName = '';
+
+  private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
+    this.loadPeers(true);
+    if (this.active()) this.loadMessages(true);
+  });
+
+  ngOnInit() {
+    this.loadPeers(false);
+  }
+
+  filteredUsers() {
+    const q = this.search.trim().toLowerCase();
+    return this.users().filter(u => !q || `${u.name} ${u.role_label} ${u.unit}`.toLowerCase().includes(q));
+  }
+
+  filteredGroups() {
+    const q = this.search.trim().toLowerCase();
+    return this.groups().filter(g => !q || `${g.name}`.toLowerCase().includes(q));
+  }
+
+  loadPeers(silent: boolean) {
+    this.api.get('chat/peers').subscribe({
+      next: (r: any) => {
+        this.users.set(r.users || []);
+        this.groups.set(r.groups || []);
+        this.canManageGroups.set(!!r.can_manage_groups);
+      },
+      error: e => { if (!silent) this.toast.error(e); },
+    });
+  }
+
+  selectTarget(t: ChatTarget) {
+    this.active.set(t);
+    this.loadMessages(false);
+  }
+
+  loadMessages(silent: boolean) {
+    const cur = this.active();
+    if (!cur) return;
+    const params = cur.type === 'group' ? { type: 'group', group_id: cur.id } : { type: 'dm', peer_id: cur.id };
+    this.api.get('chat/messages', params).subscribe({
+      next: (r: any) => this.messages.set(r.results || []),
+      error: e => { if (!silent) this.toast.error(e); },
+    });
+  }
+
+  send() {
+    const cur = this.active();
+    const body = this.draft.trim();
+    if (!cur || !body) return;
+    this.sending.set(true);
+    const payload = cur.type === 'group'
+      ? { type: 'group', group_id: cur.id, body }
+      : { type: 'dm', peer_id: cur.id, body };
+    this.api.post('chat/messages', payload).subscribe({
+      next: () => {
+        this.draft = '';
+        this.sending.set(false);
+        this.loadMessages(true);
+      },
+      error: e => { this.sending.set(false); this.toast.error(e); },
+    });
+  }
+
+  toggleMember(id: number) {
+    const cur = this.selectedMembers();
+    this.selectedMembers.set(cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]);
+  }
+
+  createGroup() {
+    const name = this.groupName.trim();
+    if (!name) return;
+    this.busyGroup.set(true);
+    this.api.post('chat/groups', { name, member_ids: this.selectedMembers() }).subscribe({
+      next: () => {
+        this.busyGroup.set(false);
+        this.groupName = '';
+        this.selectedMembers.set([]);
+        this.showGroupModal.set(false);
+        this.toast.ok('گروه چت ساخته شد.');
+        this.loadPeers(true);
+      },
+      error: e => { this.busyGroup.set(false); this.toast.error(e); },
+    });
+  }
+}

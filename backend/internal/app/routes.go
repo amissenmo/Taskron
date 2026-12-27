@@ -103,6 +103,12 @@ func (s *Server) registerRoutes() {
 	s.route(GET, "/mail/{id}", "mail", "مشاهده پیام", All, s.mailGet)
 	s.route(POST, "/mail/{id}/archive", "mail", "بایگانی پیام", All, s.mailArchive)
 
+	// internal org messenger
+	s.route(GET, "/chat/peers", "chat", "کاربران و گروه‌های چت سازمان", All, s.chatPeers)
+	s.route(POST, "/chat/groups", "chat", "ایجاد گروه چت سازمانی", TopMgmt, s.chatCreateGroup, sample(`{"name": "گروه فنی", "member_ids": [2, 3]}`))
+	s.route(GET, "/chat/messages", "chat", "پیام‌های چت دونفره یا گروهی", All, s.chatMessages, sample(`?type=dm&peer_id=2`))
+	s.route(POST, "/chat/messages", "chat", "ارسال پیام در مسنجر داخلی", All, s.chatSend, sample(`{"type": "dm", "peer_id": 2, "body": "سلام"}`))
+
 	// supervision
 	s.route(GET, "/letters", "letters", "دفتر نامه‌ها", Staff, s.letterList, exports)
 	s.route(POST, "/letters", "letters", "ارسال نامه", Staff, s.letterCreate, sample(`{"title": "...", "body": "...", "kind": "request"}`))

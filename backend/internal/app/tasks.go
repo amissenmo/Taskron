@@ -958,7 +958,8 @@ func (s *Server) notifyTaskEdit(r *http.Request, u *User, before, after map[stri
 		return
 	}
 	key := fmt.Sprint(after["key"])
-	message := fmt.Sprintf("وضعیت %s به «%s» تغییر کرد", key, TaskStatusLabels[newStatus])
+	title := truncate(fmt.Sprint(after["title"]), 50)
+	message := fmt.Sprintf("«%s» وضعیت تسک %s (%s) را از «%s» به «%s» تغییر داد", u.FullName, key, title, TaskStatusLabels[oldStatus], TaskStatusLabels[newStatus])
 	seen := map[int64]struct{}{}
 	for _, participant := range []any{after["creator_id"], after["assignee_id"], after["current_holder_id"]} {
 		id := toInt64(participant)
@@ -1140,7 +1141,7 @@ func (s *Server) taskStatus(w http.ResponseWriter, r *http.Request, u *User) err
 		return err
 	}
 	if in.Status != t.Status {
-		msg := fmt.Sprintf("وضعیت %s به «%s» تغییر کرد", t.Key, TaskStatusLabels[in.Status])
+		msg := fmt.Sprintf("«%s» وضعیت تسک %s (%s) را از «%s» به «%s» تغییر داد", u.FullName, t.Key, truncate(t.Title, 50), TaskStatusLabels[t.Status], TaskStatusLabels[in.Status])
 		for _, p := range []*int64{t.CreatorID, t.AssigneeID, t.HolderID} {
 			if p != nil && *p != u.ID {
 				s.notify(ctx, *p, msg, "/tasks/"+t.Key)
@@ -1342,7 +1343,7 @@ func (s *Server) taskComment(w http.ResponseWriter, r *http.Request, u *User) er
 	}
 	for _, p := range []*int64{t.AssigneeID, t.CreatorID, t.HolderID} {
 		if p != nil && !notified[*p] {
-			s.notify(ctx, *p, fmt.Sprintf("نظر جدید در %s: %s", t.Key, truncate(t.Title, 60)), "/tasks/"+t.Key)
+			s.notify(ctx, *p, fmt.Sprintf("«%s» نظر جدیدی در تسک %s (%s) ثبت کرد", u.FullName, t.Key, truncate(t.Title, 50)), "/tasks/"+t.Key)
 			notified[*p] = true
 		}
 	}
