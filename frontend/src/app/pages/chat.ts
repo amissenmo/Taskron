@@ -78,7 +78,7 @@ interface ChatTarget {
               <span class="avatar" style="background:#dbeafe;color:#1d4ed8;flex-shrink:0"><i class="bi bi-people"></i></span>
               <span class="flex-grow-1 text-truncate">
                 <b class="d-block small text-truncate">{{ g.name }}</b>
-                <small class="text-muted">@if (isSuperAdmin() && g.org) { {{ g.org }} · }{{ g.member_count | fa }} عضو</small>
+                <small class="text-muted d-flex align-items-center gap-1 flex-wrap">@if (isSuperAdmin() && g.org) {<span dir="ltr">{{ g.org }}</span><span>·</span>}<span>{{ g.member_count | fa }} عضو</span></small>
               </span>
               @if (g.unread > 0) {
                 <span class="badge rounded-pill bg-danger">{{ g.unread | fa }}</span>
