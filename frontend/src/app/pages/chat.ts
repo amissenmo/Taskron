@@ -267,10 +267,22 @@ interface ChatTarget {
       <div class="card-body p-3">
         @if (canManageGroups()) {
           <input class="form-control form-control-sm mb-2" [(ngModel)]="memberSearch" placeholder="جستجو در نام یا نقش کاربر…">
+          @if (memberSearch.trim()) {
+            <div class="d-flex flex-column gap-1 mb-2 overflow-auto" style="max-height:150px">
+              @for (u of availableToAdd(); track u.id) {
+                <div class="d-flex align-items-center justify-content-between gap-2 px-2 py-1 rounded-3" style="background:var(--bg,rgba(148,163,184,.12))">
+                  <span class="small text-truncate"><b>{{ u.name }}</b> <span class="text-muted">({{ u.role_label }})</span></span>
+                  <button type="button" class="btn btn-sm btn-primary py-0 px-2 text-nowrap flex-shrink-0" (click)="addMemberById(cur.id, u.id)">افزودن</button>
+                </div>
+              } @empty {
+                <div class="small text-muted px-2 py-1">کاربری مطابق جستجو یافت نشد.</div>
+              }
+            </div>
+          }
           <div class="d-flex gap-2 mb-3">
             <select class="form-select form-select-sm" [(ngModel)]="addMemberId">
-              <option [ngValue]="0">انتخاب کاربر برای افزودن…</option>
-              @for (u of availableToAdd(); track u.id) {
+              <option [ngValue]="0">انتخاب کاربر از فهرست…</option>
+              @for (u of availableToAddAll(); track u.id) {
                 <option [ngValue]="u.id">{{ u.name }} ({{ u.role_label }})</option>
               }
             </select>
@@ -467,10 +479,19 @@ export class Chat implements OnInit {
     });
   }
 
-  availableToAdd() {
+  availableToAddAll() {
     const ids = new Set(this.groupMembers().map(m => m.id));
+    return this.users().filter(u => !ids.has(u.id));
+  }
+
+  availableToAdd() {
     const q = this.memberSearch.trim().toLowerCase();
-    return this.users().filter(u => !ids.has(u.id) && (!q || `${u.name} ${u.role_label} ${u.unit || ''}`.toLowerCase().includes(q)));
+    return this.availableToAddAll().filter(u => !q || `${u.name} ${u.role_label} ${u.unit || ''}`.toLowerCase().includes(q));
+  }
+
+  addMemberById(groupId: number, userId: number) {
+    this.addMemberId = userId;
+    this.addMemberToGroup(groupId);
   }
 
   addMemberToGroup(groupId: number) {
