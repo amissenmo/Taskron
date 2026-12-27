@@ -187,10 +187,24 @@ interface ChatTarget {
                     <div>{{ m.body }}</div>
                   </div>
                   @if (m.sender_id === meId) {
-                    <button type="button" class="btn btn-sm border-0 p-1 text-muted" style="line-height:1"
-                      title="ویرایش پیام" (click)="startEditMessage(m)">
-                      <i class="bi bi-pencil" style="font-size:11px"></i>
-                    </button>
+                    <div class="position-relative">
+                      <button type="button" class="btn btn-sm border-0 p-1 text-muted" style="line-height:1"
+                        title="گزینه‌های پیام" (click)="openMsgMenuId.set(openMsgMenuId() === m.id ? null : m.id)">
+                        <i class="bi bi-three-dots-vertical" style="font-size:13px"></i>
+                      </button>
+                      @if (openMsgMenuId() === m.id) {
+                        <div class="card shadow border-0 position-absolute" style="top:100%;left:0;min-width:128px;z-index:20;background:var(--card);border:1px solid var(--line) !important;border-radius:10px;overflow:hidden">
+                          <button type="button" class="btn btn-sm border-0 w-100 text-end px-3 py-2 d-flex align-items-center gap-2"
+                            style="background:transparent;color:var(--text)" (click)="startEditMessage(m)">
+                            <i class="bi bi-pencil" style="font-size:12px"></i><span>ویرایش پیام</span>
+                          </button>
+                          <button type="button" class="btn btn-sm border-0 w-100 text-end px-3 py-2 d-flex align-items-center gap-2"
+                            style="background:transparent;color:#ef4444;border-top:1px solid var(--line) !important" (click)="deleteMessage(m.id)">
+                            <i class="bi bi-trash3" style="font-size:12px"></i><span>حذف پیام</span>
+                          </button>
+                        </div>
+                      }
+                    </div>
                   }
                 </div>
               }
@@ -309,6 +323,7 @@ export class Chat implements OnInit {
   addMemberId = 0;
   memberSearch = '';
   editingMsgId = signal<number | null>(null);
+  openMsgMenuId = signal<number | null>(null);
   editingBody = '';
   selectedMembers = signal<number[]>([]);
   busyGroup = signal(false);
@@ -484,8 +499,19 @@ export class Chat implements OnInit {
   }
 
   startEditMessage(m: any) {
+    this.openMsgMenuId.set(null);
     this.editingMsgId.set(m.id);
     this.editingBody = m.body || '';
+  }
+
+  deleteMessage(id: number) {
+    this.openMsgMenuId.set(null);
+    this.api.delete(`chat/messages/${id}`).subscribe({
+      next: () => {
+        this.loadMessages(true);
+      },
+      error: e => this.toast.error(e),
+    });
   }
 
   saveEditMessage(id: number) {

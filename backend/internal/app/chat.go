@@ -426,3 +426,26 @@ func (s *Server) chatEditMessage(w http.ResponseWriter, r *http.Request, u *User
 	writeJSON(w, 200, H{"ok": true, "id": id, "body": body})
 	return nil
 }
+
+func (s *Server) chatDeleteMessage(w http.ResponseWriter, r *http.Request, u *User) error {
+	ctx := r.Context()
+	if err := s.ensureChatTables(ctx); err != nil {
+		return err
+	}
+	id, err := pathID(r, "id")
+	if err != nil || id <= 0 {
+		return FieldErr(map[string]string{"id": "شناسه پیام نامعتبر است."})
+	}
+	var senderID int64
+	if err := dbQueryRow(ctx, s.DB, `SELECT sender_id FROM chat_messages WHERE id=?/*$1*/`, id).Scan(&senderID); err != nil {
+		return ErrNotFound
+	}
+	if senderID != u.ID {
+		return ErrForbidden
+	}
+	if _, err := dbExec(ctx, s.DB, `DELETE FROM chat_messages WHERE id=?/*$1*/`, id); err != nil {
+		return err
+	}
+	writeJSON(w, 200, H{"ok": true, "id": id})
+	return nil
+}

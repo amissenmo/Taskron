@@ -113,6 +113,7 @@ func (s *Server) registerRoutes() {
 	s.route(GET, "/chat/messages", "chat", "پیام‌های چت دونفره یا گروهی", All, s.chatMessages, sample(`?type=dm&peer_id=2`))
 	s.route(POST, "/chat/messages", "chat", "ارسال پیام در مسنجر داخلی", All, s.chatSend, sample(`{"type": "dm", "peer_id": 2, "body": "سلام"}`))
 	s.route(PATCH, "/chat/messages/{id}", "chat", "ویرایش پیام در چت باکس", All, s.chatEditMessage)
+	s.route(DELETE, "/chat/messages/{id}", "chat", "حذف پیام در چت باکس", All, s.chatDeleteMessage)
 
 	// supervision
 	s.route(GET, "/letters", "letters", "دفتر نامه‌ها", Staff, s.letterList, exports)
