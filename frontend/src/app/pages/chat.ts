@@ -71,7 +71,7 @@ interface ChatTarget {
         @if (filteredGroups().length) {
           <div class="px-3 pt-2 pb-1 small fw-bold text-muted">گروه‌ها</div>
           @for (g of filteredGroups(); track g.id) {
-            <button type="button" class="w-100 text-end border-0 px-3 py-2 d-flex align-items-center gap-2"
+            <button type="button" class="w-100 text-start border-0 px-3 py-2 d-flex align-items-center gap-2"
               [style.background]="active()?.type === 'group' && active()?.id === g.id ? 'rgba(13,110,253,.14)' : 'transparent'"
               style="color:inherit;cursor:pointer"
               (click)="selectTarget({ type: 'group', id: g.id, name: g.name, subtitle: (g.member_count || 1) + ' عضو' })">
