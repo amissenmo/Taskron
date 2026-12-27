@@ -605,7 +605,7 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request, u *User) 
 	if u.Is(SA) {
 		sa = 1
 	}
-	liveCond := `AND (n.link NOT LIKE '/tasks/%' OR EXISTS (SELECT 1 FROM tasks t WHERE CONCAT('/tasks/', t.key) = n.link))` +
+	liveCond := `AND (n.link NOT LIKE '/tasks/%' OR EXISTS (SELECT 1 FROM tasks t WHERE CONCAT('/tasks/', t.key) = n.link AND t.deleted_at IS NULL))` +
 		` AND (n.link NOT LIKE '/letters/%' OR EXISTS (SELECT 1 FROM letters l WHERE CONCAT('/letters/', l.id) = n.link AND (l.from_id=?/*$1*/ OR l.reviewer_id=?/*$1*/ OR ?/*$2*/=1)))`
 	res, err := s.page(r, "n.id, n.text, n.link, n.read_at, n.created_at",
 		"FROM notifications n WHERE n.user_id=?/*$1*/ AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='notification' AND d.message_id=n.id) "+liveCond,
@@ -650,14 +650,14 @@ func (s *Server) counters(w http.ResponseWriter, r *http.Request, u *User) error
 	if u.Is(SA) {
 		sa = 1
 	}
-	inboxCond := `(current_holder_id=?/*$1*/ OR assignee_id=?/*$1*/) AND status NOT IN ('done','rejected')`
+	inboxCond := `deleted_at IS NULL AND (current_holder_id=?/*$1*/ OR assignee_id=?/*$1*/) AND status NOT IN ('done','rejected')`
 	if u.IsManager() {
-		inboxCond = `(assignee_id=?/*$1*/ OR (current_holder_id=?/*$1*/ AND creator_id<>?/*$1*/)) AND status NOT IN ('done','rejected')`
+		inboxCond = `deleted_at IS NULL AND (assignee_id=?/*$1*/ OR (current_holder_id=?/*$1*/ AND creator_id<>?/*$1*/)) AND status NOT IN ('done','rejected')`
 	}
 	letterPerm := `AND (n.link NOT LIKE '/letters/%' OR EXISTS (SELECT 1 FROM letters l WHERE CONCAT('/letters/', l.id) = n.link AND (l.from_id=?/*$1*/ OR l.reviewer_id=?/*$1*/ OR ?/*$2*/=1)))`
 	c, err := s.one(r.Context(), `SELECT (SELECT count(*) FROM notifications n WHERE n.user_id=?/*$1*/ AND n.read_at IS NULL
 			AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='notification' AND d.message_id=n.id)
-			AND (n.link NOT LIKE '/tasks/%' OR EXISTS (SELECT 1 FROM tasks t WHERE CONCAT('/tasks/', t.key) = n.link)) `+letterPerm+`) AS notifications,
+			AND (n.link NOT LIKE '/tasks/%' OR EXISTS (SELECT 1 FROM tasks t WHERE CONCAT('/tasks/', t.key) = n.link AND t.deleted_at IS NULL)) `+letterPerm+`) AS notifications,
 		(SELECT count(*) FROM mails m WHERE m.to_id=?/*$1*/ AND m.read_at IS NULL AND NOT m.archived_by_recipient
 			AND NOT EXISTS (SELECT 1 FROM user_message_dismissals d WHERE d.user_id=?/*$1*/ AND d.kind='mail' AND d.message_id=m.id)) AS mail,
 		(SELECT count(*) FROM notifications n WHERE n.user_id=?/*$1*/ AND n.read_at IS NULL AND n.link LIKE '/letters%'

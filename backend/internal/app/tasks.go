@@ -65,6 +65,7 @@ func labelTask(m map[string]any) {
 
 func (s *Server) taskFilters(r *http.Request, u *User) (*Where, H) {
 	wh := &Where{}
+	wh.Add("t.deleted_at IS NULL")
 	taskScope(wh, u, "t")
 	applied := H{}
 	if v := NormalizeFA(q(r, "q")); v != "" {

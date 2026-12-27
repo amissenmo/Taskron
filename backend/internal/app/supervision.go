@@ -109,7 +109,7 @@ func (s *Server) letterCreate(w http.ResponseWriter, r *http.Request, u *User) e
 	dbExec(ctx, s.DB, `UPDATE letters SET number=?/*$2*/ WHERE id=?/*$1*/`, id, number)
 	// Notify the chosen reviewer and any active super admin (never notify the sender).
 	detail := fmt.Sprintf("/letters/%d", id)
-	msg := fmt.Sprintf("نامه جدید %s از %s: %s", number, u.FullName, strings.TrimSpace(in.Title))
+	msg := fmt.Sprintf("نامه جدید %s دریافت شد.", number)
 	if in.ReviewerID > 0 && in.ReviewerID != u.ID {
 		s.notify(ctx, in.ReviewerID, msg, detail)
 	}
