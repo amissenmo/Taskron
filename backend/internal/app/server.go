@@ -289,7 +289,12 @@ func (s *Server) mountStatic(r chi.Router) {
 	r.Get("/robots.txt", func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Cache-Control", "public, max-age=3600")
-		_, _ = w.Write([]byte("User-agent: *\nAllow: /login\nDisallow: /api/\nDisallow: /admin/\nSitemap: https://taskron.ir/sitemap.xml\n"))
+		_, _ = w.Write([]byte("User-agent: *\nAllow: /login\nSitemap: https://taskron.ir/sitemap.xml\n"))
+	})
+	r.Get("/.well-known/security.txt", func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		_, _ = w.Write([]byte("Contact: mailto:security@taskron.ir\nPreferred-Languages: fa, en\nCanonical: https://taskron.ir/.well-known/security.txt\n"))
 	})
 	r.Get("/sitemap.xml", func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
@@ -314,9 +319,29 @@ func (s *Server) mountStatic(r chi.Router) {
 	})
 }
 
+func isPrivateIP(ipStr string) bool {
+	ip := net.ParseIP(ipStr)
+	if ip == nil {
+		return true
+	}
+	return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast()
+}
+
 func clientIP(r *http.Request) string {
+	for _, h := range []string{"CF-Connecting-IP", "True-Client-IP", "X-Real-IP"} {
+		if v := strings.TrimSpace(r.Header.Get(h)); v != "" && !isPrivateIP(v) {
+			return v
+		}
+	}
 	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		if first := strings.TrimSpace(strings.Split(xff, ",")[0]); first != "" {
+		parts := strings.Split(xff, ",")
+		for _, p := range parts {
+			cand := strings.TrimSpace(p)
+			if cand != "" && !isPrivateIP(cand) {
+				return cand
+			}
+		}
+		if first := strings.TrimSpace(parts[0]); first != "" {
 			return first
 		}
 	}

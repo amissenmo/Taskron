@@ -455,6 +455,10 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, u *User) err
 		if p.Status == "done" || p.Status == "rejected" {
 			return Bad("به تسک بسته‌شده نمی‌توان زیرتسک اضافه کرد.")
 		}
+		var grandParent *int64
+		if err := dbQueryRow(ctx, s.DB, `SELECT parent_id FROM tasks WHERE id=?/*$1*/`, p.ID).Scan(&grandParent); err == nil && grandParent != nil {
+			return Err(422, "امکان ایجاد زیرتسک داخل یک زیرتسک وجود ندارد؛ عمق مجاز یک سطح است.")
+		}
 		parent, orgID, projectID = p, p.OrgID, p.ProjectID
 	} else {
 		if !u.Is(SA, OM, PM, SV, SUP, CUS) {

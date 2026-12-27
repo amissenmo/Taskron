@@ -156,9 +156,10 @@ interface ChatTarget {
             <small class="text-muted">{{ cur.subtitle }}</small>
           </div>
           @if (cur.type === 'group' && canManageGroups()) {
-            <button type="button" class="btn btn-sm btn-outline-danger me-auto d-inline-flex align-items-center gap-1"
+            <button type="button" class="btn btn-sm border-0 d-inline-flex align-items-center justify-content-center rounded-circle"
+              style="width:32px;height:32px;margin-right:auto;background:rgba(239,68,68,.12);color:#ef4444"
               title="حذف گروه" (click)="deleteGroup(cur.id, cur.name)">
-              <i class="bi bi-trash3"></i><span class="d-none d-sm-inline">حذف گروه</span>
+              <i class="bi bi-trash3" style="font-size:14px"></i>
             </button>
           }
         </div>

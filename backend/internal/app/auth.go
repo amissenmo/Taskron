@@ -229,8 +229,8 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request, u *User) error {
 }
 
 func validPassword(p string) string {
-	if len([]rune(p)) < 8 {
-		return "رمز عبور باید حداقل ۸ کاراکتر باشد."
+	if len([]rune(p)) < 12 {
+		return "رمز عبور باید حداقل ۱۲ کاراکتر باشد."
 	}
 	hasL, hasD := false, false
 	for _, c := range p {
