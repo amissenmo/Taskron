@@ -148,12 +148,16 @@ interface ChatTarget {
     <div class="col-md-8 col-lg-9 d-flex flex-column">
       @if (active(); as cur) {
         <div class="px-3 py-2 border-bottom d-flex align-items-center gap-2" style="min-height:56px">
-          <span class="avatar" style="width:34px;height:34px">
-            @if (cur.type === 'group') {<i class="bi bi-people"></i>} @else {{{ cur.name.slice(0,1) }}}
-          </span>
-          <div>
-            <b class="d-block small">{{ cur.name }}</b>
-            <small class="text-muted">{{ cur.subtitle }}</small>
+          <div class="d-flex align-items-center gap-2"
+            [style.cursor]="cur.type === 'group' ? 'pointer' : 'default'"
+            (click)="cur.type === 'group' && openGroupMembers(cur.id)">
+            <span class="avatar" style="width:34px;height:34px">
+              @if (cur.type === 'group') {<i class="bi bi-people"></i>} @else {{{ cur.name.slice(0,1) }}}
+            </span>
+            <div>
+              <b class="d-block small">{{ cur.name }}</b>
+              <small class="text-muted">{{ cur.subtitle }}</small>
+            </div>
           </div>
           @if (cur.type === 'group' && canManageGroups()) {
             <button type="button" class="btn btn-sm border-0 d-inline-flex align-items-center justify-content-center rounded-circle"
@@ -220,6 +224,52 @@ interface ChatTarget {
     </div>
   </div>
 }
+@if (showMembersModal() && active(); as cur) {
+  <div class="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+    style="background:rgba(15,23,42,.55);backdrop-filter:blur(4px);z-index:1060"
+    (click)="showMembersModal.set(false)">
+    <div class="card shadow-lg border-0" style="max-width:440px;width:100%;border-radius:14px;background:var(--card);color:var(--text)"
+      (click)="$event.stopPropagation()">
+      <div class="card-header d-flex align-items-center justify-content-between" style="background:transparent;border-bottom:1px solid var(--line)">
+        <span class="fw-bold small d-inline-flex align-items-center gap-2"><i class="bi bi-people text-primary"></i>اعضای گروه «{{ cur.name }}»</span>
+        <button type="button" class="btn-close btn-sm" (click)="showMembersModal.set(false)"></button>
+      </div>
+      <div class="card-body p-3">
+        @if (canManageGroups()) {
+          <div class="d-flex gap-2 mb-3">
+            <select class="form-select form-select-sm" [(ngModel)]="addMemberId">
+              <option [ngValue]="0">انتخاب کاربر برای افزودن…</option>
+              @for (u of availableToAdd(); track u.id) {
+                <option [ngValue]="u.id">{{ u.name }} ({{ u.role_label }})</option>
+              }
+            </select>
+            <button type="button" class="btn btn-sm btn-primary px-3" [disabled]="!addMemberId" (click)="addMemberToGroup(cur.id)">افزودن</button>
+          </div>
+        }
+        <div class="d-flex flex-column gap-2 overflow-auto" style="max-height:50vh">
+          @for (gm of groupMembers(); track gm.id) {
+            <div class="d-flex align-items-center gap-2 px-2 py-2 rounded-3" style="background:var(--bg,rgba(148,163,184,.12))">
+              <span class="avatar" style="width:30px;height:30px;font-size:12px;flex-shrink:0">{{ (gm.name || '?').slice(0,1) }}</span>
+              <div class="flex-grow-1 text-truncate">
+                <b class="d-block small text-truncate">{{ gm.name }}</b>
+                <small class="text-muted">{{ gm.role_label }}@if (gm.unit) { · {{ gm.unit }}}</small>
+              </div>
+              @if (canManageGroups() && gm.id !== meId) {
+                <button type="button" class="btn btn-sm border-0 rounded-circle d-inline-flex align-items-center justify-content-center"
+                  style="width:28px;height:28px;background:rgba(239,68,68,.12);color:#ef4444"
+                  title="حذف از گروه" (click)="removeMemberFromGroup(cur.id, gm.id)">
+                  <i class="bi bi-x-lg" style="font-size:12px"></i>
+                </button>
+              }
+            </div>
+          } @empty {
+            <div class="text-center small text-muted py-3">عضوی یافت نشد.</div>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+}
 `,
 })
 export class Chat implements OnInit {
@@ -237,6 +287,9 @@ export class Chat implements OnInit {
   messages = signal<any[]>([]);
   showGroupModal = signal(false);
   confirmDeleteGroup = signal<{ id: number; name: string } | null>(null);
+  showMembersModal = signal(false);
+  groupMembers = signal<any[]>([]);
+  addMemberId = 0;
   selectedMembers = signal<number[]>([]);
   busyGroup = signal(false);
   sending = signal(false);
@@ -363,6 +416,45 @@ export class Chat implements OnInit {
         this.active.set(null);
         this.messages.set([]);
         this.toast.ok('گروه حذف شد.');
+        this.loadPeers(true);
+      },
+      error: e => this.toast.error(e),
+    });
+  }
+
+  openGroupMembers(id: number) {
+    this.addMemberId = 0;
+    this.showMembersModal.set(true);
+    this.api.get(`chat/groups/${id}/members`).subscribe({
+      next: (r: any) => this.groupMembers.set(r.results || []),
+      error: e => this.toast.error(e),
+    });
+  }
+
+  availableToAdd() {
+    const ids = new Set(this.groupMembers().map(m => m.id));
+    return this.users().filter(u => !ids.has(u.id));
+  }
+
+  addMemberToGroup(groupId: number) {
+    const uid = +this.addMemberId;
+    if (!uid) return;
+    this.api.post(`chat/groups/${groupId}/members`, { user_id: uid }).subscribe({
+      next: () => {
+        this.addMemberId = 0;
+        this.toast.ok('عضو اضافه شد.');
+        this.openGroupMembers(groupId);
+        this.loadPeers(true);
+      },
+      error: e => this.toast.error(e),
+    });
+  }
+
+  removeMemberFromGroup(groupId: number, userId: number) {
+    this.api.delete(`chat/groups/${groupId}/members/${userId}`).subscribe({
+      next: () => {
+        this.toast.ok('عضو حذف شد.');
+        this.openGroupMembers(groupId);
         this.loadPeers(true);
       },
       error: e => this.toast.error(e),

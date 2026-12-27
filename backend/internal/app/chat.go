@@ -302,3 +302,94 @@ func (s *Server) chatDeleteGroup(w http.ResponseWriter, r *http.Request, u *User
 	writeJSON(w, 200, H{"ok": true, "id": gid})
 	return nil
 }
+
+func (s *Server) chatGroupMembers(w http.ResponseWriter, r *http.Request, u *User) error {
+	ctx := r.Context()
+	if err := s.ensureChatTables(ctx); err != nil {
+		return err
+	}
+	gid, err := pathID(r, "id")
+	if err != nil || gid <= 0 {
+		return FieldErr(map[string]string{"id": "شناسه گروه نامعتبر است."})
+	}
+	var allowed int64
+	if u.Is(SA) {
+		_ = dbQueryRow(ctx, s.DB, `SELECT count(*) FROM chat_groups WHERE id=?/*$1*/`, gid).Scan(&allowed)
+	} else if u.Is(OM) {
+		_ = dbQueryRow(ctx, s.DB, `SELECT count(*) FROM chat_groups WHERE id=?/*$1*/ AND org_id=?/*$2*/`, gid, u.OrgID).Scan(&allowed)
+	} else {
+		_ = dbQueryRow(ctx, s.DB, `SELECT count(*) FROM chat_groups g JOIN chat_group_members gm ON gm.group_id=g.id WHERE g.id=?/*$1*/ AND g.org_id=?/*$2*/ AND gm.user_id=?/*$3*/`, gid, u.OrgID, u.ID).Scan(&allowed)
+	}
+	if allowed == 0 {
+		return ErrForbidden
+	}
+	rows, err := s.list(ctx, `SELECT x.id, x.full_name AS name, x.role, COALESCE(un.name,'') AS unit
+		FROM chat_group_members gm JOIN users x ON x.id=gm.user_id LEFT JOIN units un ON un.id=x.unit_id
+		WHERE gm.group_id=?/*$1*/ ORDER BY x.full_name`, gid)
+	if err != nil {
+		return err
+	}
+	for _, m := range rows {
+		m["role_label"] = RoleLabels[fmt.Sprint(m["role"])]
+	}
+	writeJSON(w, 200, H{"results": rows})
+	return nil
+}
+
+func (s *Server) chatAddGroupMember(w http.ResponseWriter, r *http.Request, u *User) error {
+	ctx := r.Context()
+	if err := s.ensureChatTables(ctx); err != nil {
+		return err
+	}
+	gid, err := pathID(r, "id")
+	if err != nil || gid <= 0 {
+		return FieldErr(map[string]string{"id": "شناسه گروه نامعتبر است."})
+	}
+	var in struct {
+		UserID int64 `json:"user_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.UserID <= 0 {
+		return FieldErr(map[string]string{"user_id": "کاربر معتبر نیست."})
+	}
+	var allowed int64
+	if u.Is(SA) {
+		_ = dbQueryRow(ctx, s.DB, `SELECT count(*) FROM chat_groups WHERE id=?/*$1*/`, gid).Scan(&allowed)
+	} else {
+		_ = dbQueryRow(ctx, s.DB, `SELECT count(*) FROM chat_groups WHERE id=?/*$1*/ AND org_id=?/*$2*/`, gid, u.OrgID).Scan(&allowed)
+	}
+	if allowed == 0 {
+		return ErrForbidden
+	}
+	if _, err := dbExec(ctx, s.DB, `INSERT IGNORE INTO chat_group_members(group_id, user_id) VALUES (?/*$1*/, ?/*$2*/)`, gid, in.UserID); err != nil {
+		return err
+	}
+	writeJSON(w, 200, H{"ok": true})
+	return nil
+}
+
+func (s *Server) chatRemoveGroupMember(w http.ResponseWriter, r *http.Request, u *User) error {
+	ctx := r.Context()
+	if err := s.ensureChatTables(ctx); err != nil {
+		return err
+	}
+	gid, err := pathID(r, "id")
+	if err != nil || gid <= 0 {
+		return FieldErr(map[string]string{"id": "شناسه گروه نامعتبر است."})
+	}
+	uid, err := pathID(r, "uid")
+	if err != nil || uid <= 0 {
+		return FieldErr(map[string]string{"uid": "شناسه کاربر نامعتبر است."})
+	}
+	var allowed int64
+	if u.Is(SA) {
+		_ = dbQueryRow(ctx, s.DB, `SELECT count(*) FROM chat_groups WHERE id=?/*$1*/`, gid).Scan(&allowed)
+	} else {
+		_ = dbQueryRow(ctx, s.DB, `SELECT count(*) FROM chat_groups WHERE id=?/*$1*/ AND org_id=?/*$2*/`, gid, u.OrgID).Scan(&allowed)
+	}
+	if allowed == 0 {
+		return ErrForbidden
+	}
+	_, _ = dbExec(ctx, s.DB, `DELETE FROM chat_group_members WHERE group_id=?/*$1*/ AND user_id=?/*$2*/`, gid, uid)
+	writeJSON(w, 200, H{"ok": true})
+	return nil
+}
