@@ -197,7 +197,30 @@ interface ChatTarget {
       }
     </div>
   </div>
-</div>`,
+</div>
+
+@if (confirmDeleteGroup(); as dg) {
+  <div class="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+    style="background:rgba(15,23,42,.55);backdrop-filter:blur(4px);z-index:1060"
+    (click)="confirmDeleteGroup.set(null)">
+    <div class="card shadow-lg border-0" style="max-width:400px;width:100%;border-radius:14px;background:var(--card);color:var(--text)"
+      (click)="$event.stopPropagation()">
+      <div class="card-body p-4 text-center">
+        <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
+          style="width:48px;height:48px;background:rgba(239,68,68,.12);color:#ef4444">
+          <i class="bi bi-trash3 fs-5"></i>
+        </div>
+        <h6 class="fw-bold mb-2">حذف گروه چت</h6>
+        <p class="small text-muted mb-4">آیا از حذف گروه «<b style="color:var(--text)">{{ dg.name }}</b>» و تمام پیام‌های آن مطمئن هستید؟ این عمل قابل بازگشت نیست.</p>
+        <div class="d-flex justify-content-center gap-2">
+          <button type="button" class="btn btn-sm btn-danger px-4" (click)="performDeleteGroup(dg.id)">بله، حذف شود</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary px-4" (click)="confirmDeleteGroup.set(null)">انصراف</button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+`,
 })
 export class Chat implements OnInit {
   private api = inject(ApiService);
@@ -213,6 +236,7 @@ export class Chat implements OnInit {
   active = signal<ChatTarget | null>(null);
   messages = signal<any[]>([]);
   showGroupModal = signal(false);
+  confirmDeleteGroup = signal<{ id: number; name: string } | null>(null);
   selectedMembers = signal<number[]>([]);
   busyGroup = signal(false);
   sending = signal(false);
@@ -329,7 +353,11 @@ export class Chat implements OnInit {
   }
 
   deleteGroup(id: number, name: string) {
-    if (!confirm(`آیا از حذف گروه «${name}» و تمام پیام‌های آن مطمئن هستید؟`)) return;
+    this.confirmDeleteGroup.set({ id, name });
+  }
+
+  performDeleteGroup(id: number) {
+    this.confirmDeleteGroup.set(null);
     this.api.delete(`chat/groups/${id}`).subscribe({
       next: () => {
         this.active.set(null);
