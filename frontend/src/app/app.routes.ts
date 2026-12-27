@@ -34,7 +34,7 @@ export const routes: Routes = [
       { path: 'tickets/:id', loadComponent: () => import('./pages/tickets').then(m => m.TicketDetail), title: 'تیکت' },
       { path: 'mail', loadComponent: () => import('./pages/tickets').then(m => m.Mail), title: 'پیام‌ها' },
       { path: 'mail/:id', loadComponent: () => import('./pages/tickets').then(m => m.Mail), title: 'پیام‌ها' },
-      { path: 'chat', loadComponent: () => import('./pages/chat').then(m => m.Chat), title: 'مسنجر' },
+      { path: 'chat', loadComponent: () => import('./pages/chat').then(m => m.Chat), title: 'چت باکس' },
       { path: 'letters', loadComponent: () => import('./pages/supervision').then(m => m.Letters), title: 'نامه‌ها', ...page('letters') },
       { path: 'letters/:id', loadComponent: () => import('./pages/supervision').then(m => m.Letters), title: 'نامه‌ها', ...page('letters') },
       { path: 'reviews', loadComponent: () => import('./pages/supervision').then(m => m.Reviews), title: 'بررسی سورس', ...page('code_reviews') },
