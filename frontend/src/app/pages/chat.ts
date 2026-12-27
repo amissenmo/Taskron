@@ -237,7 +237,7 @@ interface ChatTarget {
   <div class="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
     style="background:rgba(15,23,42,.55);backdrop-filter:blur(4px);z-index:1060"
     (click)="confirmDeleteGroup.set(null)">
-    <div class="card shadow-lg border-0" style="max-width:400px;width:100%;border-radius:14px;background:var(--card);color:var(--text)"
+    <div class="card shadow-lg border-0" style="max-width:400px;width:100%;border-radius:14px"
       (click)="$event.stopPropagation()">
       <div class="card-body p-4 text-center">
         <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
@@ -258,7 +258,7 @@ interface ChatTarget {
   <div class="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
     style="background:rgba(15,23,42,.55);backdrop-filter:blur(4px);z-index:1060"
     (click)="showMembersModal.set(false)">
-    <div class="card shadow-lg border-0" style="max-width:440px;width:100%;border-radius:14px;background:var(--card);color:var(--text)"
+    <div class="card shadow-lg border-0" style="max-width:440px;width:100%;border-radius:14px"
       (click)="$event.stopPropagation()">
       <div class="card-header d-flex align-items-center justify-content-between" style="background:transparent;border-bottom:1px solid var(--line)">
         <span class="fw-bold small d-inline-flex align-items-center gap-2"><i class="bi bi-people text-primary"></i>اعضای گروه «{{ cur.name }}»</span>
