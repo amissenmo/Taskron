@@ -78,7 +78,7 @@ interface ChatTarget {
               <span class="avatar" style="background:#dbeafe;color:#1d4ed8;flex-shrink:0"><i class="bi bi-people"></i></span>
               <span class="flex-grow-1 text-truncate">
                 <b class="d-block small text-truncate">{{ g.name }}</b>
-                <small class="text-muted">{{ g.member_count | fa }} عضو</small>
+                <small class="text-muted">@if (isSuperAdmin() && g.org) { {{ g.org }} · }{{ g.member_count | fa }} عضو</small>
               </span>
               @if (g.unread > 0) {
                 <span class="badge rounded-pill bg-danger">{{ g.unread | fa }}</span>
@@ -182,7 +182,7 @@ interface ChatTarget {
                     [style.background]="m.sender_id === meId ? 'var(--primary,#2563eb)' : 'var(--bg,rgba(148,163,184,.16))'"
                     [style.color]="m.sender_id === meId ? '#fff' : 'var(--text,inherit)'">
                     @if (cur.type === 'group' && m.sender_id !== meId) {
-                      <b class="d-block mb-1" style="font-size:11px;opacity:.85">{{ m.sender_name }}</b>
+                      <b class="d-block pb-1 mb-1" style="font-size:11px;color:var(--primary,#3b82f6);border-bottom:1px solid var(--line,rgba(148,163,184,.3))">{{ m.sender_name }}</b>
                     }
                     <div>{{ m.body }}</div>
                   </div>
@@ -193,7 +193,7 @@ interface ChatTarget {
                         <i class="bi bi-three-dots-vertical" style="font-size:13px"></i>
                       </button>
                       @if (openMsgMenuId() === m.id) {
-                        <div class="card shadow border-0 position-absolute" style="top:100%;left:0;min-width:128px;z-index:20;background:var(--card);border:1px solid var(--line) !important;border-radius:10px;overflow:hidden">
+                        <div class="card shadow border-0 position-absolute" style="top:0;right:100%;margin-right:6px;min-width:132px;z-index:40;background:var(--card);border:1px solid var(--line) !important;border-radius:10px;overflow:hidden">
                           <button type="button" class="btn btn-sm border-0 w-100 text-end px-3 py-2 d-flex align-items-center gap-2"
                             style="background:transparent;color:var(--text)" (click)="startEditMessage(m)">
                             <i class="bi bi-pencil" style="font-size:12px"></i><span>ویرایش پیام</span>
@@ -387,6 +387,11 @@ export class Chat implements OnInit {
       next: (r: any) => {
         this.users.set(r.users || []);
         this.groups.set(r.groups || []);
+        const cur = this.active();
+        if (cur?.type === 'group') {
+          const g = (r.groups || []).find((x: any) => x.id === cur.id);
+          if (g) this.active.set({ ...cur, subtitle: (g.member_count || 1) + ' عضو' });
+        }
         this.canManageGroups.set(!!r.can_manage_groups);
         this.isSuperAdmin.set(!!r.is_super_admin);
       },

@@ -80,10 +80,10 @@ func (s *Server) chatPeers(w http.ResponseWriter, r *http.Request, u *User) erro
 
 	var groups []map[string]any
 	if u.Is(SA) {
-		groups, err = s.list(ctx, `SELECT g.id, g.name, g.created_by, g.created_at,
+		groups, err = s.list(ctx, `SELECT g.id, g.name, g.created_by, g.created_at, COALESCE(NULLIF(o.name,''),'بدون سازمان') AS org,
 			(SELECT count(*) FROM chat_group_members gm WHERE gm.group_id=g.id) AS member_count,
 			(SELECT count(*) FROM chat_messages m WHERE m.group_id=g.id AND m.sender_id<>?/*$1*/ AND m.id > COALESCE((SELECT cr.last_read_id FROM chat_reads cr WHERE cr.user_id=?/*$1*/ AND cr.peer_id=0 AND cr.group_id=g.id), 0)) AS unread
-			FROM chat_groups g ORDER BY g.id DESC`, u.ID)
+			FROM chat_groups g LEFT JOIN organizations o ON o.id=g.org_id ORDER BY o.name, g.id DESC`, u.ID)
 	} else if u.Is(OM) {
 		groups, err = s.list(ctx, `SELECT g.id, g.name, g.created_by, g.created_at,
 			(SELECT count(*) FROM chat_group_members gm WHERE gm.group_id=g.id) AS member_count,
