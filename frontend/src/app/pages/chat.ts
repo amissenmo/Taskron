@@ -170,14 +170,30 @@ interface ChatTarget {
         <div class="flex-grow-1 overflow-auto p-3 d-flex flex-column gap-2" style="max-height:54vh">
           @for (m of messages(); track m.id) {
             <div class="d-flex flex-column" [class.align-items-start]="m.sender_id === meId" [class.align-items-end]="m.sender_id !== meId">
-              <div class="px-3 py-2 rounded-3 small" style="max-width:78%;word-break:break-word;white-space:pre-wrap"
-                [style.background]="m.sender_id === meId ? 'var(--primary,#2563eb)' : 'var(--bg,rgba(148,163,184,.16))'"
-                [style.color]="m.sender_id === meId ? '#fff' : 'var(--text,inherit)'">
-                @if (cur.type === 'group' && m.sender_id !== meId) {
-                  <b class="d-block mb-1" style="font-size:11px;opacity:.85">{{ m.sender_name }}</b>
-                }
-                <div>{{ m.body }}</div>
-              </div>
+              @if (editingMsgId() === m.id) {
+                <div class="d-flex align-items-center gap-1" style="max-width:78%">
+                  <input class="form-control form-control-sm" [(ngModel)]="editingBody" (keydown.enter)="saveEditMessage(m.id)" (keydown.escape)="editingMsgId.set(null)">
+                  <button type="button" class="btn btn-sm btn-primary border-0 px-2" title="ذخیره" (click)="saveEditMessage(m.id)"><i class="bi bi-check-lg"></i></button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary px-2" title="انصراف" (click)="editingMsgId.set(null)"><i class="bi bi-x-lg"></i></button>
+                </div>
+              } @else {
+                <div class="d-flex align-items-end gap-1" style="max-width:78%">
+                  <div class="px-3 py-2 rounded-3 small" style="word-break:break-word;white-space:pre-wrap"
+                    [style.background]="m.sender_id === meId ? 'var(--primary,#2563eb)' : 'var(--bg,rgba(148,163,184,.16))'"
+                    [style.color]="m.sender_id === meId ? '#fff' : 'var(--text,inherit)'">
+                    @if (cur.type === 'group' && m.sender_id !== meId) {
+                      <b class="d-block mb-1" style="font-size:11px;opacity:.85">{{ m.sender_name }}</b>
+                    }
+                    <div>{{ m.body }}</div>
+                  </div>
+                  @if (m.sender_id === meId) {
+                    <button type="button" class="btn btn-sm border-0 p-1 text-muted" style="line-height:1"
+                      title="ویرایش پیام" (click)="startEditMessage(m)">
+                      <i class="bi bi-pencil" style="font-size:11px"></i>
+                    </button>
+                  }
+                </div>
+              }
               <small class="text-muted mt-1" style="font-size:10px">{{ m.created_at | fa }}</small>
             </div>
           } @empty {
@@ -290,6 +306,8 @@ export class Chat implements OnInit {
   showMembersModal = signal(false);
   groupMembers = signal<any[]>([]);
   addMemberId = 0;
+  editingMsgId = signal<number | null>(null);
+  editingBody = '';
   selectedMembers = signal<number[]>([]);
   busyGroup = signal(false);
   sending = signal(false);
@@ -456,6 +474,24 @@ export class Chat implements OnInit {
         this.toast.ok('عضو حذف شد.');
         this.openGroupMembers(groupId);
         this.loadPeers(true);
+      },
+      error: e => this.toast.error(e),
+    });
+  }
+
+  startEditMessage(m: any) {
+    this.editingMsgId.set(m.id);
+    this.editingBody = m.body || '';
+  }
+
+  saveEditMessage(id: number) {
+    const body = this.editingBody.trim();
+    if (!body) return;
+    this.api.patch(`chat/messages/${id}`, { body }).subscribe({
+      next: () => {
+        this.editingMsgId.set(null);
+        this.editingBody = '';
+        this.loadMessages(true);
       },
       error: e => this.toast.error(e),
     });
