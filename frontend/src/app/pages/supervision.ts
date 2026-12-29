@@ -1,3 +1,4 @@
+import { HttpClient } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -23,20 +24,39 @@ import { Badge, ExcelButton, FieldError, Modal, Pager, Stars } from '../shared/u
 </div>
 <div class="card"><table class="table table-hover mb-0"><thead><tr><th>شماره</th><th>عنوان</th><th>نوع</th><th>فرستنده</th><th>وضعیت</th><th>بررسی‌کننده</th><th>تاریخ</th><th></th></tr></thead><tbody>
   @for (l of data()?.results; track l.id) {<tr (click)="view(l.id)" style="cursor:pointer">
-    <td class="mono small">{{ l.number }}</td><td>{{ l.title }}</td><td class="small">{{ l.kind_label }}</td><td class="small">{{ l.from_name }}<br><span class="text-muted">{{ l.from_role }}</span></td>
+    <td class="mono small">{{ l.number }}</td><td>{{ l.title }}@if (l.attach_count > 0) { <i class="bi bi-paperclip text-muted ms-1" title="دارای تصویر پیوست"></i>}</td><td class="small">{{ l.kind_label }}</td><td class="small">{{ l.from_name }}<br><span class="text-muted">{{ l.from_role }}</span></td>
     <td><app-badge [value]="'l-' + l.status" [label]="l.status_label" /></td><td class="small">{{ l.reviewer || '—' }}</td><td class="small">{{ l.created_at | fa }}</td>
     <td class="text-center"><button class="btn btn-sm btn-outline-danger" type="button" title="حذف نامه از نمای من" aria-label="حذف نامه از نمای من" (click)="$event.stopPropagation(); dismiss(l.id)"><i class="bi bi-trash"></i></button></td></tr>}
   @empty {<tr><td colspan="8" class="text-center text-muted py-4">نامه‌ای نیست.</td></tr>}
 </tbody></table><app-pager [page]="data()?.page" [pages]="data()?.pages" [count]="data()?.count" (go)="load($event)" /></div>
-@if (form) {<app-modal title="نامه جدید" (close)="form = null">
+@if (form) {<app-modal title="نامه جدید" (close)="closeForm()">
   <label class="form-label">عنوان</label><input class="form-control mb-2" [(ngModel)]="form.title"><app-ferr [errors]="errors" name="title" />
   <label class="form-label mt-2">نوع</label><select class="form-select mb-2" [(ngModel)]="form.kind">@for (s of meta.list('letter_kinds'); track s.value) {<option [value]="s.value">{{ s.label }}</option>}</select>
-  <label class="form-label">متن نامه</label><textarea class="form-control mb-3" rows="8" [(ngModel)]="form.body"></textarea>
-  <button class="btn btn-primary" (click)="create()">ارسال برای بررسی</button></app-modal>}
-@if (open(); as l) {<app-modal [title]="l.number + ' — ' + l.title" (close)="open.set(null)">
+  <label class="form-label">متن نامه <span class="text-muted small">(در صورت پیوست تصویر، اختیاری است)</span></label><textarea class="form-control mb-2" rows="6" [(ngModel)]="form.body"></textarea>
+  <label class="form-label">پیوست تصویر <span class="text-muted small">(اختیاری — فقط JPG، حداکثر ۵۰۰ کیلوبایت)</span></label>
+  <input class="form-control form-control-sm mb-2" type="file" accept=".jpg,.jpeg,image/jpeg" (change)="pickFile($event)">
+  @if (selectedFile) {<div class="d-flex align-items-center justify-content-between small border rounded px-2 py-1 mb-2">
+    <span class="text-truncate"><i class="bi bi-image ms-1"></i>{{ selectedFile.name }} ({{ (selectedFile.size / 1024).toFixed(0) }} KB)</span>
+    <button class="btn btn-sm btn-link text-danger p-0" type="button" (click)="selectedFile = null"><i class="bi bi-x-lg"></i></button>
+  </div>}
+  <button class="btn btn-primary mt-2" [disabled]="sending" (click)="create()">{{ sending ? 'در حال ارسال…' : 'ارسال برای بررسی' }}</button></app-modal>}
+@if (open(); as l) {<app-modal [title]="l.number + ' — ' + l.title" (close)="closeOpen()">
   <div class="d-flex justify-content-between align-items-start gap-2 mb-2"><div class="small text-muted">{{ l.kind_label }} · از {{ l.from_name }} · {{ l.created_at | fa }} · <app-badge [value]="'l-' + l.status" [label]="l.status_label" /></div>
     <button class="btn btn-sm btn-outline-danger flex-shrink-0" type="button" title="حذف نامه از نمای من" aria-label="حذف نامه از نمای من" (click)="dismiss(l.id)"><i class="bi bi-trash"></i></button></div>
-  <div class="desc border rounded p-3 mb-3">{{ l.body }}</div>
+  @if (l.body?.trim()) {<div class="desc border rounded p-3 mb-3">{{ l.body }}</div>}
+  @if (l.attachments?.length) {<div class="mb-3">
+    <div class="small text-muted mb-2"><i class="bi bi-paperclip ms-1"></i>تصویر پیوست</div>
+    <div class="d-flex flex-column gap-2">
+      @for (a of l.attachments; track a.id) {<div class="border rounded p-2">
+        @if (attachUrls()[a.id]; as url) {<img [src]="url" [alt]="a.filename" class="img-fluid rounded mb-2" style="max-height:420px;object-fit:contain;display:block">}
+        @else {<div class="small text-muted py-2">در حال بارگذاری تصویر…</div>}
+        <div class="d-flex align-items-center justify-content-between small">
+          <span class="text-truncate">{{ a.filename }} <span class="text-muted">({{ (a.size_bytes / 1024).toFixed(0) }} KB)</span></span>
+          @if (attachUrls()[a.id]; as url) {<a class="btn btn-sm btn-outline-primary" [href]="url" target="_blank" rel="noopener">مشاهده کامل</a>}
+        </div>
+      </div>}
+    </div>
+  </div>}
   @if (l.review_note) {<div class="alert alert-light border small"><b>نظر بررسی‌کننده:</b> {{ l.review_note }}</div>}
   @if (l.can_review) {<label class="form-label">نظر / دستور</label><textarea class="form-control mb-2" rows="3" [(ngModel)]="note"></textarea>
     <div class="d-flex gap-2 flex-wrap"><button class="btn btn-success btn-sm" (click)="review('approved')">تأیید</button><button class="btn btn-outline-warning btn-sm" (click)="review('returned')">برگشت برای اصلاح</button>
@@ -44,24 +64,98 @@ import { Badge, ExcelButton, FieldError, Modal, Pager, Stars } from '../shared/u
 </app-modal>}`,
 })
 export class Letters implements OnInit {
-  private api = inject(ApiService); private toast = inject(ToastService); private route = inject(ActivatedRoute);
+  private api = inject(ApiService); private http = inject(HttpClient); private toast = inject(ToastService); private route = inject(ActivatedRoute);
   auth = inject(AuthService); meta = inject(MetaService);
-  data = signal<any>(null); open = signal<any>(null); f: any = { q: '', status: '' }; form: any = null; errors: any = null; note = '';
+  data = signal<any>(null); open = signal<any>(null); attachUrls = signal<Record<number, string>>({});
+  f: any = { q: '', status: '' }; form: any = null; errors: any = null; note = '';
+  selectedFile: File | null = null; sending = false;
   private autoSub = inject(AutoRefreshService).ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
     if (this.form || this.open()) return;
     this.api.get('letters', { ...this.f, page: this.data()?.page || 1 }).subscribe({ next: r => this.data.set(r), error: () => {} });
   });
   ngOnInit() { this.meta.load(); this.f.status = this.route.snapshot.queryParamMap.get('status') || ''; this.load(1); const id = Number(this.route.snapshot.paramMap.get('id')); if (id) this.view(id); }
   load(p: number) { this.api.get('letters', { ...this.f, page: p }).subscribe({ next: r => this.data.set(r), error: e => this.toast.error(e) }); }
-  view(id: number) { this.note = ''; this.api.get(`letters/${id}`).subscribe({ next: r => this.open.set(r), error: e => { this.open.set(null); this.toast.error(e); } }); }
+  private clearAttachUrls() {
+    Object.values(this.attachUrls()).forEach(u => URL.revokeObjectURL(u));
+    this.attachUrls.set({});
+  }
+  closeOpen() { this.clearAttachUrls(); this.open.set(null); }
+  closeForm() { this.form = null; this.selectedFile = null; this.errors = null; }
+  view(id: number) {
+    this.note = '';
+    this.clearAttachUrls();
+    this.api.get(`letters/${id}`).subscribe({
+      next: (r: any) => {
+        this.open.set(r);
+        for (const a of (r.attachments || [])) {
+          this.http.get(`/api/letters/${id}/attachments/${a.id}`, { responseType: 'blob' }).subscribe({
+            next: (blob: Blob) => {
+              const url = URL.createObjectURL(blob);
+              this.attachUrls.update(m => ({ ...m, [a.id]: url }));
+            },
+            error: () => {},
+          });
+        }
+      },
+      error: e => { this.open.set(null); this.toast.error(e); },
+    });
+  }
+  pickFile(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const f = input.files?.[0];
+    if (!f) { this.selectedFile = null; return; }
+    const lower = f.name.toLowerCase();
+    if (!lower.endsWith('.jpg') && !lower.endsWith('.jpeg')) {
+      this.toast.error(null, 'فرمت فایل مجاز نیست؛ فقط تصویر JPG قابل آپلود است.');
+      input.value = ''; this.selectedFile = null; return;
+    }
+    if (f.size > 500 * 1024) {
+      this.toast.error(null, 'حجم فایل بیش از ۵۰۰ کیلوبایت است.');
+      input.value = ''; this.selectedFile = null; return;
+    }
+    this.selectedFile = f;
+  }
   dismiss(id: number) {
     this.api.delete(`my-messages/letter/${id}`).subscribe({
-      next: () => { this.toast.ok('نامه فقط از نمای شما حذف شد.'); if (this.open()?.id === id) this.open.set(null); this.load(this.data()?.page || 1); },
+      next: () => { this.toast.ok('نامه فقط از نمای شما حذف شد.'); if (this.open()?.id === id) this.closeOpen(); this.load(this.data()?.page || 1); },
       error: e => this.toast.error(e),
     });
   }
-  create() { this.api.post('letters', this.form).subscribe({ next: (r: any) => { this.toast.ok(`نامه ${r.number} ارسال شد.`); this.form = null; this.load(1); }, error: e => { this.errors = e.error?.errors; this.toast.error(e); } }); }
-  review(status: string) { this.api.post(`letters/${this.open().id}/review`, { status, note: this.note }).subscribe({ next: () => { this.toast.ok('نتیجه بررسی ثبت شد.'); this.open.set(null); this.load(1); }, error: e => this.toast.error(e) }); }
+  create() {
+    if (this.sending) return;
+    this.errors = null;
+    const file = this.selectedFile;
+    this.sending = true;
+    this.api.post('letters', { ...this.form, has_attachment: !!file }).subscribe({
+      next: (r: any) => {
+        if (!file) {
+          this.sending = false;
+          this.toast.ok(`نامه ${r.number} ارسال شد.`);
+          this.closeForm();
+          this.load(1);
+          return;
+        }
+        const fd = new FormData();
+        fd.append('file', file);
+        this.http.post(`/api/letters/${r.id}/attachments`, fd).subscribe({
+          next: () => {
+            this.sending = false;
+            this.toast.ok(`نامه ${r.number} با تصویر پیوست ارسال شد.`);
+            this.closeForm();
+            this.load(1);
+          },
+          error: (err: any) => {
+            this.sending = false;
+            this.toast.error(err, 'نامه ثبت شد اما آپلود تصویر انجام نشد.');
+            this.closeForm();
+            this.load(1);
+          },
+        });
+      },
+      error: e => { this.sending = false; this.errors = e.error?.errors; this.toast.error(e); },
+    });
+  }
+  review(status: string) { this.api.post(`letters/${this.open().id}/review`, { status, note: this.note }).subscribe({ next: () => { this.toast.ok('نتیجه بررسی ثبت شد.'); this.closeOpen(); this.load(1); }, error: e => this.toast.error(e) }); }
 }
 
 // ---------------------------------------------------------------- code reviews

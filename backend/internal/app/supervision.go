@@ -5,7 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -30,7 +33,8 @@ func (s *Server) letterList(w http.ResponseWriter, r *http.Request, u *User) err
 	if v := NormalizeFA(q(r, "q")); v != "" {
 		wh.Add("(lower(l.title) LIKE ? OR lower(l.body) LIKE ? OR lower(l.number) LIKE ?)", "%"+v+"%", "%"+v+"%", "%"+v+"%")
 	}
-	sel := `l.id, l.number, l.title, l.kind, l.status, l.review_note, l.created_at, l.reviewed_at, f.full_name AS from_name, f.role AS from_role, rv.full_name AS reviewer`
+	sel := `l.id, l.number, l.title, l.kind, l.status, l.review_note, l.created_at, l.reviewed_at, f.full_name AS from_name, f.role AS from_role, rv.full_name AS reviewer,
+		(SELECT count(*) FROM letter_attachments la WHERE la.letter_id=l.id) AS attach_count`
 	base := `FROM letters l LEFT JOIN users f ON f.id=l.from_id LEFT JOIN users rv ON rv.id=l.reviewer_id WHERE ` + wh.SQL()
 	if wantsExcel(r) {
 		items, err := s.list(r.Context(), "SELECT "+sel+" "+base+" ORDER BY l.created_at DESC", wh.Args...)
@@ -75,8 +79,119 @@ func (s *Server) letterGet(w http.ResponseWriter, r *http.Request, u *User) erro
 	m["status_label"] = LetterStatusLabels[fmt.Sprint(m["status"])]
 	m["kind_label"] = LetterKinds[fmt.Sprint(m["kind"])]
 	m["can_review"] = u.Is(SA, OM, SV) && contains([]string{"submitted", "under_review"}, fmt.Sprint(m["status"]))
+	atts, _ := s.list(r.Context(), `SELECT a.id, a.filename, a.content_type, a.size_bytes, a.created_at, us.full_name AS uploader
+		FROM letter_attachments a LEFT JOIN users us ON us.id=a.uploader_id
+		WHERE a.letter_id=?/*$1*/ ORDER BY a.created_at`, id)
+	m["attachments"] = atts
 	dbExec(r.Context(), s.DB, `UPDATE notifications SET read_at=now() WHERE user_id=?/*$1*/ AND link=?/*$2*/ AND read_at IS NULL`, u.ID, fmt.Sprintf("/letters/%d", id))
 	writeJSON(w, 200, m)
+	return nil
+}
+
+// findLetterID checks that the user can access a letter and returns its id.
+func (s *Server) findLetterID(ctx context.Context, u *User, id int64) (int64, error) {
+	wh := &Where{}
+	orgScope(wh, u, "l.org_id")
+	if !u.Is(SA) {
+		wh.Add("(l.from_id=? OR l.reviewer_id=?)", u.ID, u.ID)
+	}
+	wh.Add("l.id=?", id)
+	var found int64
+	if err := dbQueryRow(ctx, s.DB, `SELECT l.id FROM letters l WHERE `+wh.SQL(), wh.Args...).Scan(&found); err != nil {
+		return 0, ErrNotFound
+	}
+	return found, nil
+}
+
+// letterUpload attaches a single JPG image (up to 500 KB) to a letter.
+func (s *Server) letterUpload(w http.ResponseWriter, r *http.Request, u *User) error {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	if _, err := s.findLetterID(r.Context(), u, id); err != nil {
+		return err
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxAttachSize+(1<<20))
+	if err := r.ParseMultipartForm(maxAttachSize); err != nil {
+		return Bad("حجم فایل بیش از ۵۰۰ کیلوبایت است.")
+	}
+	file, hdr, err := r.FormFile("file")
+	if err != nil {
+		return Bad("فایلی انتخاب نشده است.")
+	}
+	defer file.Close()
+	data, err := readTaskImage(file, hdr)
+	if err != nil {
+		return err
+	}
+	original := safeFileName(hdr.Filename)
+	stored := fmt.Sprintf("letter_%d_%d.jpg", id, time.Now().UnixNano())
+	dir := s.attachStore()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	dst := filepath.Join(dir, stored)
+	if err := os.WriteFile(dst, data, 0o644); err != nil {
+		return err
+	}
+	written := int64(len(data))
+	var aid int64
+	if err := dbQueryRow(r.Context(), s.DB, `INSERT INTO letter_attachments(letter_id, uploader_id, filename, stored_name, content_type, size_bytes)
+		VALUES (?/*$1*/,?/*$2*/,?/*$3*/,?/*$4*/,?/*$5*/,?/*$6*/)`,
+		id, u.ID, original, stored, "image/jpeg", written).Scan(&aid); err != nil {
+		os.Remove(dst)
+		return err
+	}
+	s.audit(r, u, "letter", "پیوست تصویر نامه", "letter", fmt.Sprint(id), original)
+	writeJSON(w, 201, H{"id": aid, "filename": original, "size": written})
+	return nil
+}
+
+// letterAttachments lists all attached images on a letter.
+func (s *Server) letterAttachments(w http.ResponseWriter, r *http.Request, u *User) error {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	if _, err := s.findLetterID(r.Context(), u, id); err != nil {
+		return err
+	}
+	items, _ := s.list(r.Context(), `SELECT a.id, a.filename, a.content_type, a.size_bytes, a.created_at, us.full_name AS uploader
+		FROM letter_attachments a LEFT JOIN users us ON us.id=a.uploader_id
+		WHERE a.letter_id=?/*$1*/ ORDER BY a.created_at`, id)
+	writeJSON(w, 200, H{"results": items})
+	return nil
+}
+
+// letterAttachmentFile streams a letter attachment back to the browser.
+func (s *Server) letterAttachmentFile(w http.ResponseWriter, r *http.Request, u *User) error {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	if _, err := s.findLetterID(r.Context(), u, id); err != nil {
+		return err
+	}
+	aid, err := pathID(r, "aid")
+	if err != nil {
+		return err
+	}
+	var stored, name, ctype string
+	if err := dbQueryRow(r.Context(), s.DB, `SELECT stored_name, filename, content_type FROM letter_attachments WHERE id=?/*$1*/ AND letter_id=?/*$2*/`, aid, id).Scan(&stored, &name, &ctype); err != nil {
+		return ErrNotFound
+	}
+	f, err := os.Open(filepath.Join(s.attachStore(), stored))
+	if err != nil {
+		return ErrNotFound
+	}
+	defer f.Close()
+	if ctype == "" {
+		ctype = "image/jpeg"
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Content-Disposition", "inline; filename*=UTF-8''"+urlEscape(name))
+	io.Copy(w, f)
 	return nil
 }
 
@@ -84,12 +199,13 @@ func (s *Server) letterCreate(w http.ResponseWriter, r *http.Request, u *User) e
 	var in struct {
 		Title, Body, Kind string
 		ReviewerID        int64 `json:"reviewer_id"`
+		HasAttachment     bool  `json:"has_attachment"`
 	}
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	if strings.TrimSpace(in.Title) == "" || strings.TrimSpace(in.Body) == "" {
-		return FieldErr(map[string]string{"title": "عنوان و متن نامه لازم است."})
+	if strings.TrimSpace(in.Title) == "" || (strings.TrimSpace(in.Body) == "" && !in.HasAttachment) {
+		return FieldErr(map[string]string{"title": "عنوان و متن یا تصویر نامه لازم است."})
 	}
 	if _, ok := LetterKinds[in.Kind]; !ok {
 		in.Kind = "internal"
