@@ -1,0 +1,83 @@
+# Shared VPS deployment file -> /srv/apps/taskron/docker-compose.yml
+# Zero `build:` directives: images are built in GitHub Actions and pulled from GHCR.
+# Taskron uses MySQL 8.0 (not Postgres), so it runs an isolated `taskron-mysql` container
+# strictly on the internal `taskron_net` network without touching `shared-postgres`.
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: taskron-mysql
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-crm}
+      MYSQL_USER: ${DB_USER:-taskron}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      TZ: Asia/Tehran
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --innodb-buffer-pool-size=128M
+      - --max-connections=60
+      - --performance-schema=OFF
+      - --disable-log-bin
+    volumes:
+      - taskron-mysql-data:/var/lib/mysql
+    networks:
+      - taskron_net
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 25s
+
+  api:
+    image: ghcr.io/amissenmo/taskron-api:latest
+    container_name: taskron-api
+    restart: unless-stopped
+    mem_limit: 384m
+    env_file: .env
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: ${DB_NAME:-crm}
+      DB_USER: ${DB_USER:-taskron}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DATA_DIR: /data
+      ADDR: ":8080"
+    volumes:
+      - taskron-uploads:/data
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - taskron_net
+      - taskron_egress
+
+  web:
+    image: ghcr.io/amissenmo/taskron-web:latest
+    container_name: taskron-web
+    restart: unless-stopped
+    mem_limit: 64m
+    depends_on:
+      - api
+    networks:
+      - taskron_net
+      - proxy_net
+
+volumes:
+  taskron-mysql-data:
+    name: taskron-mysql-data
+  taskron-uploads:
+    name: taskron-uploads
+
+networks:
+  taskron_net:
+    name: taskron_net
+    internal: true
+  taskron_egress:
+    name: taskron_egress
+  proxy_net:
+    external: true

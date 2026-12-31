@@ -1,0 +1,20 @@
+# Multi-stage Go API image for shared VPS (pushed to ghcr.io/amissenmo/taskron-api)
+FROM golang:1.26-alpine AS builder
+WORKDIR /src
+COPY backend/go.mod backend/go.sum ./
+RUN go mod download
+COPY backend/ .
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/crm-server ./cmd/server
+
+FROM alpine:3.20
+RUN apk add --no-cache ca-certificates tzdata curl
+ENV TZ=Asia/Tehran
+ENV DATA_DIR=/data
+ENV ADDR=:8080
+WORKDIR /app
+COPY --from=builder /out/crm-server /app/crm-server
+RUN mkdir -p /data/uploads && chmod +x /app/crm-server
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD curl -fsS http://127.0.0.1:8080/api/health >/dev/null || exit 1
+ENTRYPOINT ["/app/crm-server"]

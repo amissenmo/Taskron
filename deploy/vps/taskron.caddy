@@ -1,0 +1,17 @@
+# Place at /srv/infra/caddy/sites/taskron.caddy
+www.taskron.ir {
+    redir https://taskron.ir{uri} permanent
+}
+
+taskron.ir {
+    encode gzip zstd
+
+    header {
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    reverse_proxy taskron-web:80
+}
